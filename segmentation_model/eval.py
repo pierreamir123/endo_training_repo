@@ -29,7 +29,9 @@ _TAB10 = np.array([
 
 
 def overlay(img_chw, mask_hw, alpha=0.5):
-    rgb = (np.transpose(img_chw, (1, 2, 0)) * 255).astype(np.float32)
+    g = np.transpose(img_chw, (1, 2, 0)).astype(np.float32)
+    g = (g - g.min()) / (g.max() - g.min() + 1e-8)  # images are z-scored, not [0, 1]
+    rgb = np.repeat(g, 3, axis=2) * 255 if g.shape[2] == 1 else g * 255
     for c in range(1, NUM_CLASSES):
         m = mask_hw == c
         rgb[m] = (1 - alpha) * rgb[m] + alpha * _TAB10[c]

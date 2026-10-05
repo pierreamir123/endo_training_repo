@@ -16,14 +16,19 @@ from monai.transforms import (
     Compose, LoadImaged, EnsureChannelFirstd, ScaleIntensityd, Resized,
     ResizeWithPadOrCropd, RandSpatialCropd, RandFlipd, RandRotate90d, RandAffined,
     RandGaussianNoised, RandScaleIntensityd, RandAdjustContrastd, Lambdad,
-    CastToTyped, EnsureTyped, MapTransform, NormalizeIntensityd,
+    CastToTyped, EnsureTyped, MapTransform, MapLabelValued, NormalizeIntensityd,
 )
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DATA_ROOT = os.environ.get("PRAD_DATA_ROOT", os.path.join(ROOT, "dataset"))  # ponytail: env override for Modal volume
 IMG_DIR = os.path.join(DATA_ROOT, "image")
 LBL_DIR = os.path.join(DATA_ROOT, "label")
-NUM_CLASSES = 10
+# Train only the well-populated classes; the rest become background. Dropped here are
+# Denture Crown (577 imgs), Apical Periodontitis (670), Implant (20), Orthodontic Devices (39)
+# - each in <14% of images, and each scored <=0.49 Dice (IM 0.0, OD absent) in the 10-class run.
+# PRAD_KEEP_CLASSES="1,2,3,4,5,6,7,8,9" restores all 10 classes (to eval an older checkpoint).
+KEEP_CLASSES = [int(c) for c in os.environ.get("PRAD_KEEP_CLASSES", "1,2,3,6,7").split(",")]
+NUM_CLASSES = len(KEEP_CLASSES) + 1  # + background
 RESIZE = 512
 CROP = 256  # PRNet input_size is fixed at this
 IN_CHANNELS = 1  # grayscale
@@ -37,7 +42,7 @@ def class_names():
             if line:
                 i, n = line.split(" ", 1)
                 names[int(i)] = n
-    return [names[i] for i in range(NUM_CLASSES)]
+    return ["background"] + [names[c] for c in KEEP_CLASSES]
 
 
 SPLITS = os.path.join(os.path.dirname(__file__), "splits.txt")
@@ -72,7 +77,7 @@ def _clip01(x):  # module-level (Lambdad lambdas don't pickle for Windows DataLo
 
 AHE_RADIUS = 6  # ~20 px at native 1600 res, scaled to RESIZE
 # Bump when the deterministic stage (_LOAD) changes: on-disk caches are keyed by it.
-PREP_VERSION = f"gray-{RESIZE}-ahe{AHE_RADIUS}"
+PREP_VERSION = f"gray-{RESIZE}-ahe{AHE_RADIUS}-cls{''.join(map(str, KEEP_CLASSES))}"
 
 
 class ItkPreprocessd(MapTransform):
@@ -105,6 +110,9 @@ _LOAD = [
     Resized(keys=["image", "label"], spatial_size=RESIZE, size_mode="longest",
             mode=("bilinear", "nearest")),
     ItkPreprocessd(keys="image"),                            # grayscale + ITK AHE, in [0, 1]
+    # 0-9 dataset labels -> 0-5: kept classes renumbered in KEEP_CLASSES order, dropped ones -> background
+    MapLabelValued(keys="label", orig_labels=list(range(10)),
+                   target_labels=[KEEP_CLASSES.index(c) + 1 if c in KEEP_CLASSES else 0 for c in range(10)]),
     ResizeWithPadOrCropd(keys=["image", "label"], spatial_size=(RESIZE, RESIZE)),  # pads with 0 (bg)
 ]
 _FINALIZE = [
