@@ -137,6 +137,28 @@ class MaskTests(unittest.TestCase):
         self.assertEqual(events[-2]["review"]["status"], "unchanged")
         self.assertEqual(model.invoke.call_count, 3)
 
+    def test_localization_splits_roots_after_length_failures(self):
+        self.r.budget = Budget(open_ended=True)
+        model = Mock(model_name="deepseek/deepseek-v4.1-flash-1017")
+        completion = Mock(usage=None)
+        model.invoke.side_effect = [
+            LengthFinishReasonError(completion=completion), LengthFinishReasonError(completion=completion),
+            Mock(text='{"roots":[{"root":1,"tip":[90,230],"evidence":"visible margins"}]}'),
+            Mock(text='{"roots":[{"root":2,"tip":[110,230],"evidence":"visible margins"}]}'),
+        ]
+        stream = mask_review.locate(self.r, model, {1: [0, 0, 200, 300], 2: [0, 0, 200, 300]})
+        events = []
+        while True:
+            try:
+                events.append(next(stream))
+            except StopIteration as done:
+                landmarks = done.value
+                break
+        self.assertEqual(set(landmarks), {1, 2})
+        self.assertIn("Localizing roots separately", [e.get("title") for e in events])
+        self.assertEqual(model.invoke.call_args_list[1].kwargs["max_completion_tokens"], 12000)
+        self.assertEqual(model.invoke.call_args_list[0].kwargs["extra_body"]["reasoning"]["effort"], "none")
+
     def test_stop_before_request(self):
         model = Mock()
         stream = mask_review.run(self.r, model)

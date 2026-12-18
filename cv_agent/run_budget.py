@@ -9,6 +9,8 @@ from langchain.agents.middleware import AgentMiddleware, ModelResponse
 from langchain_core.messages import AIMessage, HumanMessage
 
 from review_checks import EXHAUSTED, findings, plan_blocker
+from model_output import output_problem
+from openai import LengthFinishReasonError
 
 LIMIT = 300
 EXPLORE = 165
@@ -157,9 +159,17 @@ def write_plan(review, model, claim, reports, facts, submit, instructions):
         if budget.stop() or budget.left(PLAN_END) < 3:
             return "Plan deadline reached."
         msg = HumanMessage(content=[{"type": "text", "text": prompt}, *blocks])
-        response = budget.wait(background(lambda m=msg: model.invoke([m])), PLAN_END)
+        try:
+            response = budget.wait(background(lambda m=msg: model.invoke([m])), PLAN_END)
+            problem = output_problem(response)
+        except LengthFinishReasonError:
+            problem = "The model response was truncated."
         if budget.stop():
             return "Stopped."
+        if problem:
+            outcome = problem + " No plan was recorded."
+            prompt += "\n" + problem + " Return the complete plan concisely as plain text."
+            continue
         decision = response.text.strip()
         missing = [s for s in ("shaping", "irrigation", "obturation", "risk", "question") if s not in decision.lower()]
         outcome = ("Missing plan sections: " + ", ".join(missing)) if missing else submit.invoke({"decision": decision})

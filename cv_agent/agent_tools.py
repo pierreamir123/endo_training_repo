@@ -2,6 +2,8 @@
 from langchain.agents.middleware import wrap_model_call
 from langchain_core.messages import BaseMessage, HumanMessage
 from pydantic import ValidationError
+from openai import LengthFinishReasonError
+from model_output import output_problem
 
 MAX_IMAGES = 5  # some servers reject more than 6 images per prompt
 
@@ -13,22 +15,18 @@ def retry_loops(request, handler):
     for attempt in range(3):
         try:
             response = handler(request.override(messages=messages))
-        except ValidationError:  # tool arguments came back as a list, not an object: AIMessage can't hold them
+        except (ValidationError, LengthFinishReasonError) as exc:
             if attempt == 2:
                 raise
-            nudge = "Your last tool call had the wrong shape. Arguments must be a JSON object, e.g. {\"todos\": [...]}."
+            nudge = "Your reply was truncated. Return a concise answer or tool call." if isinstance(exc, LengthFinishReasonError) else "Tool arguments must be a JSON object."
         else:
-            m = response.result[-1]
-            if attempt == 2 or m.tool_calls:
+            result = getattr(response, "result", None) or []
+            problem = output_problem(result[-1] if result else None, allow_tools=True)
+            if not problem:
                 return response
-            if "<tool_call>" in str(m.content):  # malformed JSON, so the server returned the call as text
-                nudge = "Your last tool call was not valid JSON, so nothing ran. Send it again."
-            elif not str(m.content).strip():  # free models sometimes answer with nothing, which would end the run
-                nudge = "Your last reply was empty. Call the next tool, or give your report if you are done."
-            elif m.response_metadata.get("finish_reason") == "length":
-                nudge = "Your last reply repeated itself and was cut off. Do not narrate: call the next tool."
-            else:
-                return response
+            if attempt == 2:
+                raise ValueError(problem)
+            nudge = problem + " Return a concise answer or a valid tool call."
         messages = [*request.messages, HumanMessage(nudge)]
 
 

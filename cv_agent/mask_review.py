@@ -16,6 +16,7 @@ import mask_flood
 import mask_code
 import mask_search
 from run_budget import background
+from model_output import output_problem
 
 PALETTE = np.array([[0, 0, 0], [200, 200, 200], [40, 140, 40], [230, 60, 230], [80, 220, 230],
                     [60, 60, 230], [250, 220, 40], [230, 50, 50], [140, 60, 170], [255, 140, 0]], np.uint8)
@@ -113,8 +114,8 @@ def request_roots(review, model, content, schema, boxes, landmarks=None):
         options = {}
         # Keep these two short JSON calls separate from the planner's generation settings.
         if getattr(model, "model_name", "") == "deepseek/deepseek-v4.1-flash-1017":
-            options = dict(timeout=seconds, max_completion_tokens=6000 if budget.open_ended else (1200 if locating else 2400),
-                           extra_body={"reasoning": {"effort": "low" if budget.open_ended else "none"}},
+            options = dict(timeout=seconds, max_completion_tokens=(12000 if attempt else 6000) if budget.open_ended else (1200 if locating else 2400),
+                           extra_body={"reasoning": {"effort": "none"}},
                            response_format={"type": "json_object"})
         message = HumanMessage(content=content)
         future = background(lambda m=message, kw=options: model.invoke([m], **kw))
@@ -130,6 +131,9 @@ def request_roots(review, model, content, schema, boxes, landmarks=None):
             issue = f"Attempt {attempt + 1} timed out."
             continue
         try:
+            problem = output_problem(reply)
+            if problem:
+                raise ValueError(problem)
             items = parse_roots(reply, schema, boxes)
             if not locating:
                 if any(not c.reason.strip() for c in items):
@@ -159,7 +163,22 @@ Use null for the tip if the margins cannot be followed. Coordinates must use the
         raise ValueError("No roots to assess")
     content.append({"type": "text", "text": f"Include exactly roots {sorted(boxes)}. Use integer pixel "
                     "coordinates and a short sentence of evidence per root. Return JSON only."})
-    tips = yield from request_roots(review, model, content, Landmarks, boxes)
+    try:
+        tips = yield from request_roots(review, model, content, Landmarks, boxes)
+    except (ValueError, TimeoutError):
+        if len(boxes) < 2 or review.budget.stop():
+            raise
+        yield {"type": "step", "kind": "output", "title": "Localizing roots separately", "lang": "",
+               "body": "The combined localization did not complete. Retrying each root with its own crop."}
+        tips = []
+        for root, box in boxes.items():
+            if review.budget.stop():
+                raise TimeoutError("Root localization stopped by user.")
+            one = [{"type": "text", "text": f"Locate root {root}'s outer tip on the film. Return only "
+                    '{"roots":[{"root":' + str(root) + ',"tip":[x,y],"evidence":"brief margins"}]}. '
+                    "Use full-image integer coordinates or null if unclear."},
+                   {"type": "image", "base64": review.picture(box, blind=True), "mime_type": "image/jpeg"}]
+            tips.extend((yield from request_roots(review, model, one, Landmarks, {root: box})))
     distance = cv2.distanceTransform((~review.tooth).astype(np.uint8), cv2.DIST_L2, 5)
     findings = {}
     for item in tips:

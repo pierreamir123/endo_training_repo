@@ -7,8 +7,10 @@ import time
 import cv2
 import numpy as np
 from langchain_core.messages import HumanMessage
+from openai import LengthFinishReasonError
 
 from run_budget import background
+from model_output import output_problem
 from sandbox import DockerSandbox
 import mask_flood
 import mask_evidence
@@ -136,6 +138,9 @@ use ONLY the local tip supplied per crop."""
             if getattr(model,"model_name","") == "deepseek/deepseek-v4.1-flash-1017":
                 options = dict(extra_body={"reasoning":{"effort":"low" if budget.open_ended else "none"}}, max_completion_tokens=6000 if budget.open_ended else 2200)
             reply = budget.wait(background(lambda m=message, kw=options: model.invoke([m], **kw)),end-4)
+            problem = output_problem(reply)
+            if problem:
+                raise ValueError(problem + " Return a short complete refine function.")
             source = reply.text.strip()
             fenced = re.search(r"```(?:python|py)?\s*(.*?)(?:```|$)", source, re.S)
             if fenced:
@@ -180,6 +185,8 @@ use ONLY the local tip supplied per crop."""
                         previews[k] = previews[k][:4] + [{"type":"text","text":"Failed proposal. " + str(exc)},
                             {"type":"image","base64":encoded,"mime_type":"image/jpeg"}]
             issue = ". ".join(errors)
+        except LengthFinishReasonError:
+            issue = "Code response was truncated. Return a shorter complete refine function."
         except SyntaxError as exc:
             issue = f"Syntax error at line {exc.lineno}: {exc.msg}"
         except Exception as exc:

@@ -84,6 +84,18 @@ class TimingTests(unittest.TestCase):
         self.assertEqual(model.invoke.call_count, 2)
         submit.invoke.assert_called_once()
 
+    def test_truncated_plan_never_submitted(self):
+        review = SimpleNamespace(budget=Budget(), result={"canals": [{"id": "C1"}], "roots": [{}]},
+                                 mask_open=False, pending_mask=False, need_delegate=False, delegated=0,
+                                 summary=lambda: "C1", candidates=lambda: [], notes=[], changes=[],
+                                 picture=lambda: None, evidence_picture=lambda: None, decision=None)
+        truncated = AIMessage("Shaping Irrigation Obturation Risks Questions", response_metadata={"finish_reason": "length"})
+        model, submit = Mock(), Mock()
+        model.invoke.return_value = truncated
+        self.assertIn("truncated", write_plan(review, model, "", {}, "", submit, ""))
+        self.assertEqual(model.invoke.call_count, 2)
+        submit.invoke.assert_not_called()
+
     def test_report(self):
         canals = [{"id": "C1"}]
         self.assertFalse(findings("I'll start by reading the relevant skills and looking at the assigned root.", canals))

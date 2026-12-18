@@ -19,10 +19,15 @@ def load_env():
 def fix_todo_args(response):
     """Some OpenAI-compatible servers send write_todos arguments as a bare list; wrap it before AIMessage rejects it."""
     for choice in response.get("choices") or []:
-        for call in choice["message"].get("tool_calls") or []:
-            fn = call["function"]
-            if fn["name"] == "write_todos" and fn["arguments"].lstrip().startswith("["):
-                fn["arguments"] = json.dumps({"todos": json.loads(fn["arguments"])})
+        message = choice.get("message") or {}
+        for call in message.get("tool_calls") or []:
+            fn = call.get("function") or {}
+            arguments = fn.get("arguments")
+            if fn.get("name") == "write_todos" and isinstance(arguments, str) and arguments.lstrip().startswith("["):
+                try:
+                    fn["arguments"] = json.dumps({"todos": json.loads(arguments)})
+                except json.JSONDecodeError:
+                    pass  # Let the provider adapter report the invalid tool call.
     return response
 
 

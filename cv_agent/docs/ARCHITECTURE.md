@@ -38,6 +38,8 @@ Each serialized edit saves its own attempt number and geometry before another to
 
 ## Timing and recovery
 
+Model outputs are checked before use. Empty, truncated, refused and malformed replies trigger bounded retries. A final plan is recorded only after a complete reply passes the existing review checks. Generated refinement code is parsed and checked on the host, then executed inside the Docker sandbox. Failed sandbox jobs remain failed candidates and leave the saved mask unchanged.
+
 Quick runs have a five-minute worker deadline. Agent runs use cooperative Stop and have no overall time limit. Optional classification overlaps tracing and waits up to 22 more seconds after tracing. The default wait for an individual model response is 125 seconds. A timed-out background request can finish later.
 
 Once the outline, current canal findings and paired checks are complete, the host requests a plan. It allows one correction. Failed checks leave the run incomplete. Review the saved attempts and correct the working case before starting a new run.
