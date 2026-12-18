@@ -1,0 +1,371 @@
+import { useEffect, useRef, useState } from "react";
+import { init as csInit, RenderingEngine, Enums, utilities, type Types } from "@cornerstonejs/core";
+import { init as dicomLoaderInit } from "@cornerstonejs/dicom-image-loader";
+import { init as toolsInit, addTool, ToolGroupManager, PanTool, ZoomTool, WindowLevelTool, Enums as ToolEnums } from "@cornerstonejs/tools";
+import { useDrag } from "@use-gesture/react";
+import { snapTrace, type Canal, type Stack, type EditEv, type Layer, type Meta, type ProbTrace, type Proposal, type Result } from "./api";
+import { splice } from "./store";
+import { PAIRED, type Mark } from "./frames";
+import type { Plot } from "./plot";
+
+/** plasma colour ramp (perceptual, colour-blind safe, distinct from the green visible canals): p 0..1 -> css */
+const PLASMA = [[13, 8, 135], [126, 3, 168], [204, 71, 120], [248, 149, 64], [240, 249, 33]];
+export function pColor(p: number) {
+  const x = Math.min(1, Math.max(0, p)) * (PLASMA.length - 1), i = Math.min(PLASMA.length - 2, Math.floor(x)), t = x - i;
+  const c = PLASMA[i].map((v, k) => Math.round(v + (PLASMA[i + 1][k] - v) * t));
+  return `rgb(${c.join(",")})`;
+}
+export const PLASMA_CSS = `linear-gradient(90deg, ${PLASMA.map((c) => `rgb(${c.join(",")})`).join(", ")})`;
+
+/** a trace drawn as short segments, each coloured by its canal probability */
+function ProbLine({ t, cls }: { t: ProbTrace; cls: string }) {
+  return <>{t.slice(1).map((q, i) => (
+    <line key={i} x1={t[i][0]} y1={t[i][1]} x2={q[0]} y2={q[1]} stroke={pColor((t[i][2] + q[2]) / 2)} className={cls} />
+  ))}</>;
+}
+
+// Mouse: click a tooth = select it (shift+click adds/removes a piece), left-drag = pan, right-drag / wheel = zoom,
+// shift+left-drag = window/level.
+const RE = "endo-re", VP = "endo-vp", TG = "endo-tg";
+let ready: Promise<void> | null = null;
+function setup() {
+  ready ??= (async () => {
+    csInit();
+    dicomLoaderInit({ maxWebWorkers: 1 });
+    toolsInit();
+    [PanTool, ZoomTool, WindowLevelTool].forEach((t) => addTool(t));
+  })();
+  return ready;
+}
+
+/** ray casting: is image point p inside polygon poly? */
+function inside(p: number[], poly: [number, number][]) {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+type Props = {
+  meta: Meta | null;
+  selected: number[];
+  outlines: [number, number][][];
+  pulp: [number, number][][];
+  result: Result | null;
+  showSeg: boolean;
+  segFile: string;
+  showCanals: boolean;
+  layer: Layer | null;   // method / probability overlay drawn over the X-ray
+  opacity: number;
+  onPick: (toothId: number, shift: boolean) => void;
+  doctor: [number, number][][];   // the dentist's saved canals
+  draft: [number, number][];      // the one being drawn
+  drawing: boolean;               // true: a click adds a point instead of selecting a tooth
+  onPoint: (p: [number, number]) => void;
+  closed?: boolean;               // the draft is a region (closed polygon), not a canal
+  live?: { ghost: Proposal | null; flash: (EditEv & { n: number }) | null };  // the AI's edit in progress / just done
+  handles?: { id: string; points: [number, number][] }[];  // traces whose vertices the dentist may drag (live-wire snapped)
+  onTraceEdit?: (canalId: string, path: [number, number][]) => void;
+  stack?: Stack | null;           // the agent's filter stack: heat overlay + its candidate lines
+  focus?: { box: number[]; label: string } | null;  // where the agent is looking: outlined, the rest dimmed
+  plotHl?: number | null;         // which item of `plot` is lit (lines first, then points); null = all
+  plot?: Plot | null;             // coordinates found in the output of the step on screen, drawn on the image
+  marks?: Mark[];                // one marker per agent step that has a place on the image
+  hot?: string | null;            // the step whose box is lit (hovered card, or the step on screen)
+  onMark?: (id: string) => void;
+  cam?: { box: number[] | null; key: number } | null;  // a new key = move the camera to box (null = whole image)
+  onUserCamera?: () => void;      // the dentist panned or zoomed
+};
+const K = 3; // a dragged handle re-snaps the stretch from K points before it to K points after it
+
+/** the double-width stretch of a canal that may be two canals: pulsing band, a label beside the root, the agent's two lines */
+function Paired({ id, p, fb }: { id: string; p: NonNullable<Canal["paired"]>; fb: number }) {
+  const [a, b] = p.edges, poly = (q: number[][]) => q.map((x) => x.join(",")).join(" ");
+  const k = Math.floor(b.length / 3), from = b[k], out = from[0] - a[k][0] < 0 ? -1 : 1;
+  const text = PAIRED[p.verdict ?? "none"], fs = fb * 0.95, w = text.length * fs * 0.6 + fs;
+  const x = from[0] + out * fb * 4 - (out < 0 ? w : 0), y = from[1] - fb * 2.5;
+  return (
+    <g className="paired">
+      <polygon points={poly([...a, ...b.slice().reverse()])} className="band" />
+      {p.proposed?.map((l, i) => (
+        <g key={i}>
+          <polyline points={poly(l)} className={`twin ${"ab"[i]}`} />
+          <text x={l.at(-1)![0] + (i ? -fb * 2.4 : fb * 0.5)} y={l.at(-1)![1] + fb} fontSize={fb * 0.75} className={`twinlbl ${"ab"[i]}`}>{id}{"ab"[i]}</text>
+        </g>
+      ))}
+      <line x1={from[0]} y1={from[1]} x2={out < 0 ? x + w : x} y2={y + fs * 0.75} className="lead" />
+      <rect x={x} y={y} width={w} height={fs * 1.5} rx={fs * 0.4} className="pill" />
+      <text x={x + w / 2} y={y + fs * 1.08} fontSize={fs} textAnchor="middle" className="pilltext">{text}</text>
+    </g>
+  );
+}
+
+export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, segFile, showCanals, layer, opacity, onPick, doctor, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera }: Props) {
+  const el = useRef<HTMLDivElement>(null);
+  const vpRef = useRef<Types.IStackViewport | null>(null);
+  const imageId = useRef("");
+  const [m, setM] = useState<string>("matrix(1 0 0 1 0 0)");
+  const [hover, setHover] = useState<number | null>(null);
+  const down = useRef<[number, number] | null>(null);
+
+  // image -> canvas transform for the SVG layer, recomputed whenever the camera moves
+  const sync = () => {
+    const vp = vpRef.current;
+    if (!vp || !imageId.current) return;
+    const c = (x: number, y: number) => vp.worldToCanvas(utilities.imageToWorldCoords(imageId.current, [x, y])!);
+    const [o, ax, ay] = [c(0, 0), c(1, 0), c(0, 1)];
+    setM(`matrix(${ax[0] - o[0]} ${ax[1] - o[1]} ${ay[0] - o[0]} ${ay[1] - o[1]} ${o[0]} ${o[1]})`);
+  };
+
+  /** image pixel under a mouse event, via canvas -> world */
+  const pixelAtXY = (cx: number, cy: number) => {
+    const vp = vpRef.current;
+    if (!vp || !meta || !imageId.current) return null;
+    const r = el.current!.getBoundingClientRect();
+    const p = utilities.worldToImageCoords(imageId.current, vp.canvasToWorld([cx - r.left, cy - r.top]));
+    return p ? ([Math.round(p[0]), Math.round(p[1])] as [number, number]) : null;
+  };
+  const pixelAt = (e: React.MouseEvent) => pixelAtXY(e.clientX, e.clientY);
+
+  // dragging a vertex: the stretch around it follows the darkest line to the cursor (debounced server call), released = committed
+  const [prev, setPrev] = useState<{ id: string; path: [number, number][] } | null>(null);
+  const timer = useRef(0);
+  const bind = useDrag(({ args: [cid, i], xy: [cx, cy], last, event }) => {
+    event.stopPropagation();
+    const c = handles?.find((h) => h.id === cid), p = pixelAtXY(cx, cy);
+    if (!c || !p || !meta) return;
+    const a = Math.max(0, i - K), b = Math.min(c.points.length - 1, i + K);
+    const wp = i === a ? [p, c.points[b]] : i === b ? [c.points[a], p] : [c.points[a], p, c.points[b]];
+    const go = () => snapTrace(meta.id, wp).then((leg) => {
+      const path = splice(c.points, i, K, leg);
+      if (last) { onTraceEdit?.(cid, path); setPrev(null); } else setPrev({ id: cid, path });
+    }).catch(() => setPrev(null));
+    clearTimeout(timer.current);
+    if (last) go(); else timer.current = window.setTimeout(go, 80);
+  }, { pointer: { capture: true } });
+  const toothAt = (e: React.MouseEvent): number | null => {
+    const p = pixelAt(e);
+    if (!meta || !p) return null;
+    return meta.teeth.find((t) => inside(p, t.outline))?.id ?? null;
+  };
+
+  useEffect(() => {
+    if (!meta || !el.current) return;
+    let alive = true;
+    const element = el.current;
+    (async () => {
+      await setup();
+      if (!alive) return;
+      const re = new RenderingEngine(RE);
+      re.enableElement({ viewportId: VP, type: Enums.ViewportType.STACK, element, defaultOptions: { background: [0.02, 0.03, 0.05] } });
+      const vp = re.getViewport(VP) as Types.IStackViewport;
+      vpRef.current = vp;
+      imageId.current = `wadouri:${location.origin}/api/cases/${meta.id}/image.dcm`;
+      await vp.setStack([imageId.current]);
+      vp.render();
+      const tg = ToolGroupManager.createToolGroup(TG)!;
+      [PanTool, ZoomTool, WindowLevelTool].forEach((t) => tg.addTool(t.toolName));
+      tg.addViewport(VP, RE);
+      const B = ToolEnums.MouseBindings;
+      tg.setToolActive(PanTool.toolName, { bindings: [{ mouseButton: B.Primary }, { mouseButton: B.Auxiliary }] });
+      tg.setToolActive(WindowLevelTool.toolName, { bindings: [{ mouseButton: B.Primary, modifierKey: ToolEnums.KeyboardBindings.Shift }] });
+      tg.setToolActive(ZoomTool.toolName, { bindings: [{ mouseButton: B.Secondary }, { mouseButton: B.Wheel }] });
+      element.addEventListener(Enums.Events.CAMERA_MODIFIED, sync);
+      element.addEventListener(Enums.Events.IMAGE_RENDERED, sync);
+      sync();
+    })();
+    const ro = new ResizeObserver(() => { const re = vpRef.current?.getRenderingEngine(); re?.resize(true, false); sync(); });
+    ro.observe(element);
+    return () => {
+      alive = false;
+      ro.disconnect();
+      ToolGroupManager.destroyToolGroup(TG);
+      vpRef.current?.getRenderingEngine()?.destroy();
+      vpRef.current = null;
+    };
+  }, [meta?.id]);
+
+  useEffect(() => {
+    const vp = vpRef.current, iid = imageId.current;
+    if (!cam || !vp || !meta || !iid) return;
+    const from = vp.getCamera();
+    vp.resetCamera();
+    let to = vp.getCamera();
+    if (cam.box) {
+      const [x0, y0, x1, y1] = cam.box;
+      const zoom = Math.min(5, Math.max(1, Math.min(meta.width / (x1 - x0), meta.height / (y1 - y0)) / 1.8));
+      const c = utilities.imageToWorldCoords(iid, [(x0 + x1) / 2, (y0 + y1) / 2])!;
+      to = { ...to, parallelScale: to.parallelScale! / zoom, focalPoint: c, position: to.position!.map((v, k) => c[k] + v - to.focalPoint![k]) as Types.Point3 };
+    }
+    let raf = 0;
+    const t0 = performance.now(), ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 350;
+    const mix = (a: Types.Point3, b: Types.Point3, t: number) => a.map((v, k) => v + (b[k] - v) * t) as Types.Point3;
+    const step = () => {
+      const x = ms ? Math.min(1, (performance.now() - t0) / ms) : 1, t = x * x * (3 - 2 * x);
+      vp.setCamera({ parallelScale: from.parallelScale! + (to.parallelScale! - from.parallelScale!) * t,
+        focalPoint: mix(from.focalPoint!, to.focalPoint!, t), position: mix(from.position!, to.position!, t) });
+      vp.render();
+      if (x < 1) raf = requestAnimationFrame(step);
+    };
+    step();
+    return () => cancelAnimationFrame(raf);
+  }, [cam?.key]);
+
+  const fb = (meta?.width ?? 1000) / 60; // marker size in image px
+  const ui = 12 / (parseFloat(m.slice(7)) || 1); // 12 screen px in image px: agent markers keep their size at any zoom
+  const poly = (o: [number, number][]) => o.map((p) => p.join(",")).join(" ");
+  return (
+    <div className="viewer">
+      <div
+        ref={el}
+        className={`cs ${drawing ? "draw" : hover != null ? "pick" : ""}`}
+        onContextMenu={(e) => e.preventDefault()}
+        onMouseMove={(e) => {
+          if (!e.buttons) { setHover(toothAt(e)); return; }
+          const d = down.current;  // a left drag past the click threshold, or a right/middle drag, is a pan or zoom
+          if (e.buttons !== 1 || (d && Math.hypot(e.clientX - d[0], e.clientY - d[1]) >= 4)) onUserCamera?.();
+        }}
+        onWheel={() => onUserCamera?.()}
+        onMouseLeave={() => setHover(null)}
+        onMouseDown={(e) => { if (e.button === 0) down.current = [e.clientX, e.clientY]; }}
+        onMouseUp={(e) => {
+          const d = down.current;
+          down.current = null;
+          // a click (not a pan/window drag) selects the tooth under the cursor
+          if (e.button !== 0 || !d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) >= 4) return;
+          if (drawing) { const p = pixelAt(e); if (p) onPoint(p); return; }
+          const id = toothAt(e);
+          if (id != null) onPick(id, e.shiftKey || e.ctrlKey || e.metaKey);
+        }}
+      />
+      {meta && (
+        <svg className="layer">
+          <g transform={m}>
+            {showSeg && <image href={segFile} width={meta.width} height={meta.height} />}
+            {layer && (
+              <image href={layer.url} x={layer.bbox[0]} y={layer.bbox[1]} width={layer.bbox[2] - layer.bbox[0]}
+                height={layer.bbox[3] - layer.bbox[1]} opacity={opacity} preserveAspectRatio="none" className="ovl" />
+            )}
+            {stack?.layer && (
+              <image href={stack.layer.url} x={stack.layer.bbox[0]} y={stack.layer.bbox[1]} width={stack.layer.bbox[2] - stack.layer.bbox[0]}
+                height={stack.layer.bbox[3] - stack.layer.bbox[1]} opacity={opacity} preserveAspectRatio="none" className="ovl" />
+            )}
+            {showSeg && meta.teeth.filter(t => !selected.includes(t.id)).map((t) => (
+              <polygon key={t.id} points={poly(t.outline)}
+                className={`inst ${t.id === hover ? "hover" : ""} ${selected.includes(t.id) ? "picked" : ""}`} />
+            ))}
+            {showSeg && outlines.map((o, i) => <polygon key={`s${i}`} points={poly(o)} className="tooth" />)}
+            {showSeg && pulp.map((o, i) => <polygon key={`p${i}`} points={poly(o)} className="pulp" />)}
+            {showCanals && result && (
+              <>
+                {result.hidden_search?.rejected?.map((r, i) => r.prob_trace?.length ? (
+                  <g key={`r${i}`}>
+                    <ProbLine t={r.prob_trace} cls="pcand" />
+                    <text x={r.prob_trace.at(-1)![0] + fb * 0.5} y={r.prob_trace.at(-1)![1]} fontSize={fb * 0.7} className="plbl">
+                      p {(r.probability ?? 0).toFixed(2)}</text>
+                  </g>
+                ) : <polyline key={`r${i}`} points={poly(r.centreline)} className="cand" />)}
+                {result.canals.map((c) => {
+                  const end = c.centreline.at(-1)!;
+                  const prob = c.kind === "hidden" && c.prob_trace?.length;  // hidden: coloured by probability
+                  return (
+                    <g key={c.id}>
+                      {prob ? <ProbLine t={c.prob_trace!} cls="pcanal" /> : <polyline points={poly(c.centreline)} className={`canal ${c.kind}`} />}
+                      <text x={end[0] + fb * 0.6} y={end[1]} fontSize={fb} className={`lbl ${c.kind}`}>{c.id}</text>
+                      {c.paired && <Paired id={c.id} p={c.paired} fb={fb} />}
+                      {prob ? <text x={end[0] + fb * 0.6} y={end[1] + fb} fontSize={fb * 0.75} className="plbl">p {(c.probability ?? 0).toFixed(2)}</text> : null}
+                    </g>
+                  );
+                })}
+                {result.fast_breaks?.map((f, i) => (
+                  <g key={`f${i}`} className="fb">
+                    <circle cx={f.xy[0]} cy={f.xy[1]} r={fb * 0.6} />
+                    <text x={f.xy[0] + fb} y={f.xy[1]} fontSize={fb * 0.8}>fast break</text>
+                  </g>
+                ))}
+              </>
+            )}
+            {doctor.map((t, i) => (
+              <g key={`d${i}`}>
+                <polyline points={poly(t)} className="doc" />
+                <text x={t.at(-1)![0] + fb * 0.5} y={t.at(-1)![1]} fontSize={fb} className="doclbl">D{i + 1}</text>
+              </g>
+            ))}
+            {stack && Object.entries(stack.cands).map(([id, c]) => (
+              <g key={id} className="scand">
+                <polyline points={poly(c.centreline)} />
+                <text x={c.centreline.at(-1)![0] + fb * 0.6} y={c.centreline.at(-1)![1]} fontSize={fb}>{id}</text>
+              </g>
+            ))}
+            {plot && (
+              <g className="outPlot">
+                {plot.lines.map((l, i) => (
+                  <g key={i} className={plotHl == null ? "" : plotHl === i ? "lit" : "dim"}>
+                    <polyline points={poly(l)} /><text x={l[0][0] + fb * 0.5} y={l[0][1]} fontSize={fb}>{plot.labels[i] || i + 1}</text>
+                  </g>
+                ))}
+                {plot.points.map((p, i) => (
+                  <g key={`p${i}`} className={plotHl == null ? "" : plotHl === plot.lines.length + i ? "lit" : "dim"}>
+                    <circle cx={p[0]} cy={p[1]} r={fb * 0.3} />{plot.pointLabels[i] && <text x={p[0] + fb * 0.5} y={p[1]} fontSize={fb}>{plot.pointLabels[i]}</text>}
+                  </g>
+                ))}
+              </g>
+            )}
+            {live?.ghost && (live.ghost.points ? (
+              <g className="aiGhost">
+                <polyline points={poly(live.ghost.points)} />
+                {live.ghost.points.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={fb * 0.22} />)}
+              </g>
+            ) : live.ghost.at && <g className="aiGhost"><circle cx={live.ghost.at[0]} cy={live.ghost.at[1]} r={fb * 0.45} /></g>)}
+            {live?.flash && (live.flash.status === "ok"
+              ? live.flash.after && <polyline key={live.flash.n} points={poly(live.flash.after)} className="flash ok" />
+              : <g key={live.flash.n} className="flash bad">
+                  {live.flash.tried && <polyline points={poly(live.flash.tried)} />}
+                  {live.flash.kinks.map((k, i) => <circle key={i} cx={k[0]} cy={k[1]} r={fb * 0.5} />)}
+                </g>)}
+            {focus && (() => {
+              const [x0, y0, x1, y1] = focus.box, f = ui, w = focus.label.length * f * 0.55 + f, top = y0 - f * 1.7;
+              return (
+                <g className="focusbox">
+                  <path fillRule="evenodd" d={`M-99999 -99999H99999V99999H-99999Z M${x0} ${y0}V${y1}H${x1}V${y0}Z`} className="dimout" />
+                  <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} className="edge" />
+                  <rect x={x0} y={top} width={w} height={f * 1.5} rx={f * 0.3} className="tag" />
+                  <text x={x0 + f * 0.5} y={top + f * 1.07} fontSize={f}>{focus.label}</text>
+                </g>
+              );
+            })()}
+            {marks?.map((k, i) => {
+              if (!k.box) return null;
+              const [x0, y0, x1, y1] = k.box, f = ui, lit = k.id === hot;
+              // pins that land on the same corner stack downwards
+              const same = marks.slice(0, i).filter((o) => o.box && Math.abs(o.box[2] - x1) < f && Math.abs(o.box[1] - y0) < f).length;
+              const why = k.status === "refused" ? `Refused: ${k.note}` : "";
+              return (
+                <g key={k.id} className={`mark ${k.status} ${lit ? "lit" : ""}`}>
+                  {lit && !(focus && k.focus) && <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} className="edge" />}
+                  {why && (lit || k === marks.filter((o) => o.status === "refused").at(-1)) && <>
+                    <rect x={x0} y={y1 + f * 0.3} width={why.length * f * 0.53 + f} height={f * 1.5} rx={f * 0.3} className="tag" />
+                    <text x={x0 + f * 0.5} y={y1 + f * 1.37} fontSize={f}>{why}</text>
+                  </>}
+                  <g className="pin" role="button" tabIndex={0} aria-label={`${k.noun ?? "Step"} ${k.n}: ${k.title}${why ? ". " + why : ""}`}
+                    onClick={() => onMark?.(k.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMark?.(k.id); } }}>
+                    <circle cx={x1} cy={y0 + same * f * 1.7} r={f * 0.8} />
+                    <text x={x1} y={y0 + same * f * 1.7 + f * 0.32} fontSize={f * 0.9} textAnchor="middle">{k.n}</text>
+                  </g>
+                </g>
+              );
+            })}
+            {prev && <polyline points={poly(prev.path)} className="doc draft" />}
+            {handles?.map((h) => h.points.map((p, i) => (i % K === 0 || i === h.points.length - 1) && (
+              <circle key={`${h.id}${i}`} cx={p[0]} cy={p[1]} r={fb * 0.3} className="handle" {...bind(h.id, i)} />
+            )))}
+            {closed && draft.length > 2 ? <polygon points={poly(draft)} className="doc draft" fillOpacity={0.15} /> : <polyline points={poly(draft)} className="doc draft" />}
+            {draft.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={fb * 0.25} className="docpt" />)}
+          </g>
+        </svg>
+      )}
+    </div>
+  );
+}

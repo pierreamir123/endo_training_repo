@@ -1,0 +1,90 @@
+"""No Docker or API key. Exercise live reconnect, repeat runs, archives and restart recovery."""
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from fastapi.testclient import TestClient
+
+import agent
+import server
+import sessions
+
+
+def events(response):
+    assert response.status_code == 200, response.text
+    return [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+
+
+class HistoryTest(unittest.TestCase):
+    def setUp(self):
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(agent, "CASES", root))
+        self.client = self.enterContext(TestClient(server.app))
+        self.d = Path(root) / "abcdef1234"
+        self.d.mkdir()
+        self.url = "/api/cases/" + self.d.name
+        self.state = "/api/history/" + self.d.name
+        sessions.write(self.d / "meta.json", {"id": self.d.name, "mm_per_px": None})
+        teeth = np.ones((40, 40), np.uint8)
+        teeth[:, 20:] = 2
+        np.save(self.d / "teeth.npy", teeth)
+        np.save(self.d / "mask.npy", teeth)
+        self.assertEqual(self.client.post(self.url + "/select", json={"teeth": [1]}).status_code, 200)
+
+    def test_reconnect(self):
+        waiting = threading.Event()
+
+        def fake(folder, stop):
+            yield {"type": "step", "title": "first"}
+            waiting.set()
+            self.assertTrue(stop.__self__.wait(5))
+            sessions.write(Path(folder) / "result.json", {"canals": []})
+
+        with patch.object(agent, "run_case", fake):
+            # Do not subscribe to the original response. The job must progress independently.
+            server.run(self.d.name, server.Run(fdi=36, gemini_consent=True))
+            self.assertTrue(waiting.wait(5))
+            state = self.client.get(self.state).json()
+            self.assertNotIn("gemini_consent", state)
+            self.assertEqual(state["fdi"], 36)
+            for op in ("run", "select", "mask/reset"):
+                self.assertEqual(self.client.post(self.url + "/" + op, json={"teeth": [2]}).status_code, 409)
+            self.assertTrue(self.client.post(self.url + "/stop").json()["stopping"])
+            url = "/api/replay/" + state["run"]
+            saved = events(self.client.get(url))
+            self.assertEqual([e["type"] for e in saved], ["step", "final"])
+            self.assertTrue(saved[-1]["stopped"])
+            self.assertEqual(events(self.client.get(url)), saved)
+        with patch.object(agent, "quick_case", side_effect=RuntimeError("failed")):
+            self.assertEqual(events(self.client.post(self.url + "/run", json={"mode": "quick"}))[0]["type"], "error")
+        self.assertEqual(len(self.client.get("/api/history").json()), 2)
+        self.assertEqual(self.client.post(self.url + "/select", json={"teeth": [2]}).status_code, 200)
+        self.assertIsNone(self.client.get(self.state).json()["run"])
+        self.assertEqual(self.client.get("/api/history/" + state["run"]).json()["selection"]["teeth"], [1])
+        self.assertEqual(self.client.post("/api/cases/" + state["run"] + "/select", json={"teeth": [2]}).status_code, 409)
+        self.assertEqual(events(self.client.get(url)), saved)
+        self.assertEqual(self.client.get(self.url + "/report.pdf").status_code, 409)
+
+    def test_legacy(self):
+        (self.d / "current.json").unlink()
+        sessions.write(self.d / "result.json", {"canals": []})
+        self.assertTrue(self.client.get(self.state).json()["legacy"])
+        self.client.post(self.url + "/select", json={"teeth": []})
+        state = self.client.get(self.state).json()
+        self.assertIsNone(state["selection"])
+        self.assertIsNone(state["legacy"])
+        self.assertEqual(len(self.client.get("/api/history").json()), 2)
+
+    def test_interrupted(self):
+        d = sessions.snapshot(self.d)
+        sessions.write(d / "run.json", {"mode": "quick", "started": 1})
+        (d / "events.jsonl").write_text('{"type":"step"}\n{"type":')
+        self.assertEqual([e["type"] for e in events(self.client.get("/api/replay/" + d.name))], ["step", "error"])
+
+
+if __name__ == "__main__":
+    unittest.main()
