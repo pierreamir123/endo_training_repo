@@ -35,13 +35,20 @@ for key,h,w,tip in %s:
         files.append(("/case/run.py", runner.encode()))
         if any(f.error for f in sandbox.upload_files(files)):
             raise ValueError("Could not load crop inputs")
-        result = sandbox.execute("timeout 5 python run.py 2>&1 | tail -c 1024", timeout=7)
+        result = sandbox.execute("timeout 5 python run.py", timeout=7)
+        if result.exit_code != 0:
+            lines = [line.strip() for line in result.output.splitlines() if line.strip()]
+            detail = lines[-1][:300] if lines else "No error details returned."
+            if detail.startswith("cv2.error:") and "error:" in detail[len("cv2.error:"):]:
+                detail = "OpenCV error: " + detail.rsplit("error:", 1)[-1].strip()
+            if result.exit_code == 124:
+                detail = "The five-second sandbox execution limit was reached."
+            raise ValueError(f"Sandbox execution failed (exit {result.exit_code}): {detail}")
         outputs = {}
         for key, h, w, _ in spec:
             data = sandbox._exec(f"head -c {h*w+1} {key}.bin", timeout=2).stdout
             if len(data) != h*w:
-                error = re.findall(r"([A-Za-z]+Error):", result.output)
-                raise ValueError(error[-1] if error else "No correctly sized output")
+                raise ValueError(f"Sandbox returned {len(data)} bytes for root {key}; expected {h*w}.")
             outputs[key] = np.frombuffer(data, np.uint8).reshape(h,w) != 0
         return outputs
     finally:
@@ -51,8 +58,11 @@ for key,h,w,tip in %s:
 def validate(gray, mask, tip, output, labels, limit):
     added = output & ~mask
     n = int(added.sum())
-    if not 12 <= n <= limit or np.any(added & ~np.isin(labels, (0, 2))):
-        raise ValueError("Invalid size or protected labels")
+    protected = int(np.count_nonzero(added & ~np.isin(labels, (0, 2))))
+    if protected:
+        raise ValueError(f"Candidate overlaps {protected} protected pixels, including pulp or another structure")
+    if not 12 <= n <= limit:
+        raise ValueError(f"Candidate adds {n} pixels; expected at least 12 and at most {int(limit)}")
     mask_flood.check_shape(mask, added)
     yy, xx = np.nonzero(added)
     distances = np.hypot(xx-tip[0], yy-tip[1])
@@ -191,6 +201,8 @@ use ONLY the local tip supplied per crop."""
             issue = f"Syntax error at line {exc.lineno}: {exc.msg}"
         except Exception as exc:
             issue = str(exc)[:160] if isinstance(exc, ValueError) else type(exc).__name__
+            if "CV_8UC1" in str(exc):
+                issue = "OpenCV distanceTransform requires a single-channel uint8 binary image. Fix the dtype and input, then retry."
         accepted = [f"Root {k}: {int(v[0].sum())} pixels proposed" for k,v in proposals.items()]
         yield {"type":"step","kind":"output","title":title+" result","lang":"",
                "body":". ".join(accepted + ([issue] if issue else []))}

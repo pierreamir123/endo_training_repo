@@ -169,6 +169,7 @@ def offline_case(cid):
                     print(event["body"][:300])
         print("Offline stages", turns, "seconds", round(time.monotonic() - start, 1))
         assert turns.count("engineer") == 2 and turns[-1] == "plan"
+        assert turns.count("supervisor") == 3 and turns.index("supervisor") < turns.index("locate")
         assert sessions.read(Path(tmp) / "result.json")["review_status"] == "reviewed"
 
 

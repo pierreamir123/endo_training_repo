@@ -573,8 +573,14 @@ def run(review, model):
                     yield {"type": "step", "kind": "output", "title": "MedSAM candidate", "lang": "",
                            "body": f"Root {k}: candidate passed geometric checks and needs image review."}
                 except Exception as exc:
-                    yield {"type": "step", "kind": "output", "title": "MedSAM unavailable", "lang": "",
-                           "body": f"Root {k}: {type(exc).__name__}. Continuing outline review."}
+                    if isinstance(exc, ValueError):
+                        title = "MedSAM proposal rejected"
+                        detail = str(exc)[:220] or "Candidate failed validation."
+                    else:
+                        title = "MedSAM unavailable"
+                        detail = type(exc).__name__
+                    yield {"type": "step", "kind": "output", "title": title, "lang": "",
+                           "body": f"Root {k}: {detail} Continuing outline review."}
         if targets and getattr(review, "code_refinement", False):
             yield {"type": "call", "tool": "refine_mask", "id": "mask-code", "box": boxes[targets[0]]}
             try:

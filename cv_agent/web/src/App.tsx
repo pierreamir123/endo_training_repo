@@ -681,7 +681,7 @@ export default function App() {
                 <div className="agent-overview-head"><strong>Review progress</strong><span className={`agent-state ${phase === "running" ? "active" : ""}`}>{phase === "running" ? "Running" : phase === "error" ? "Needs attention" : final?.result?.review_status === "reviewed" ? "Reviewed" : final ? "Incomplete" : "Ready"}</span></div>
                 <p role="status" aria-live="polite">{phase === "running" ? (todos.find(t => t.status === "in_progress")?.content || "Preparing the review") : msg || "Select a tooth and start an analysis."}</p>
                 {steps.some(s => s.title === "Orchestrator budget") && <p className="agent-budget">Maximum 10 minutes · 36 review turns · 24 agent code runs</p>}
-                {steps.filter(s => s.title === "Supervisor checkpoint" || s.title === "Supervisor stopped repetition").slice(-1).map((s, i) => <div className="agent-supervisor" key={i}><strong>{s.title}</strong><span>{s.body}</span></div>)}
+                {steps.filter(s => s.title.startsWith("Supervisor ")).slice(-1).map((s, i) => <div className="agent-supervisor" key={i}><strong>{s.title}</strong><span>{s.body}</span></div>)}
               </section>
               {todos.length > 0 && (
                 <div className="plan">

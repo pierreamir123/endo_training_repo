@@ -172,7 +172,8 @@ def session_real(d, mask, x, y):
         tips = [{"root": c["root"], "tip": list(map(round, c["centreline"][-1])), "evidence": "offline fixture"}
                 for c in review.result["canals"]]
         tips = list({x["root"]: x for x in tips}.values())
-        review.planner.invoke.side_effect = [Mock(text=json.dumps({"roots": tips})), Mock(text=json.dumps({"roots": checks}))]
+        review.planner.invoke.side_effect = [Mock(text='{"action":"continue","reason":"Begin outline review."}'),
+                                             Mock(text=json.dumps({"roots": tips})), Mock(text=json.dumps({"roots": checks}))]
         return Mock(stream=Mock(return_value=iter(())))
 
     with TestClient(server.app) as client, patch.object(agent, "classify", return_value=(None, "offline")), \

@@ -10,6 +10,7 @@ import numpy as np
 from openai import LengthFinishReasonError
 
 import mask_review
+import mask_code
 from review import Reviewer
 from run_budget import Budget
 
@@ -41,6 +42,44 @@ class MaskTests(unittest.TestCase):
         result = self.r.edit_mask("erase", "tooth", [[98, 98], [107, 98], [107, 107], [98, 107]], "test")
         self.assertFalse(result.startswith("Rejected"), result)
         np.testing.assert_array_equal(self.r.mask == 7, before)
+
+    def test_sandbox_failure_is_sent_back_for_code_repair(self):
+        model = Mock()
+        model.invoke.side_effect = [
+            Mock(text="def refine(gray, mask, flood, tip):\n    return mask"),
+            Mock(text="def refine(gray, mask, flood, tip):\n    return flood"),
+        ]
+        candidate = np.zeros_like(self.r.tooth)
+        candidate[240:245, 90:110] = True
+        inputs = {1: [0, 0, 200, 300]}
+        landmarks = {1: {"tip": (100, 244), "gap": 6}}
+        with patch("mask_code.execute", side_effect=[ValueError("OpenCV error: src.type() == CV_8UC1"), {1: candidate}]) as execute, \
+             patch("mask_code.validate", return_value=candidate), patch("mask_evidence.apex_crop", return_value=None), \
+             patch("mask_flood.preview", return_value=("/preview", "image")):
+            stream = mask_code.propose(self.r, model, inputs, landmarks, {}, [1])
+            events = []
+            while True:
+                try:
+                    events.append(next(stream))
+                except StopIteration as done:
+                    proposals = done.value
+                    break
+        self.assertEqual(execute.call_count, 2)
+        self.assertIn(1, proposals)
+        self.assertTrue(any("single-channel uint8" in str(e.get("body")) for e in events))
+        second_prompt = model.invoke.call_args_list[1].args[0][0].content[0]["text"]
+        self.assertIn("single-channel uint8", second_prompt)
+        self.assertIn("Revise this code", second_prompt)
+
+    def test_sandbox_reports_opencv_failure(self):
+        sandbox = Mock()
+        sandbox.upload_files.return_value = []
+        sandbox.execute.return_value = Mock(exit_code=1, output="Traceback\ncv2.error: OpenCV(5) /path/file.cpp: error: (-215) src.type() == CV_8UC1")
+        image = np.zeros((20, 20), np.uint8)
+        with patch("mask_code.DockerSandbox", return_value=sandbox):
+            with self.assertRaisesRegex(ValueError, "CV_8UC1"):
+                mask_code.execute("def refine(*args): pass", {"r": (image, image, image, (1, 1))}, 30)
+        sandbox.close.assert_called_once()
 
     def test_failed_medsam_and_code_continue_to_review(self):
         self.r.code_refinement = True

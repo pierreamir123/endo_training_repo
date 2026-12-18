@@ -4,7 +4,7 @@ from collections import deque
 
 from langchain_core.messages import HumanMessage
 
-from run_budget import Budget, EXPLORE, background
+from run_budget import Budget, EXPLORE, PLAN_END, background
 from model_output import output_problem
 
 RUN_LIMIT = 600
@@ -41,14 +41,19 @@ class Orchestrator:
     def supervisor(self, model, phase, summary):
         """Ask for a brief advisory checkpoint. Budgets and validation remain authoritative."""
         fallback = {"action": "continue", "reason": "Supervisor unavailable; use the normal review checks."}
-        if not model or self.budget.stop() or self.budget.left(EXPLORE) < 15:
+        deadline = PLAN_END if phase == "plan" else EXPLORE
+        if not model or self.budget.stop() or self.budget.left(deadline) < 15:
             return fallback
         prompt = ("You coordinate the workers in an image-review workflow. Decide whether they should "
                   "continue or stop based only on the supplied workflow status. Return only JSON with "
                   "action set to continue or stop and a brief reason. Do not infer image findings, "
                   "give clinical advice, change budgets, or approve a result. Phase: " + phase + ". Status: " + summary[:1200])
         try:
-            reply = self.budget.wait(background(lambda: model.invoke([HumanMessage(content=prompt)])), EXPLORE, timeout=12)
+            options = {}
+            if getattr(model, "model_name", "") == "deepseek/deepseek-v4.1-flash-1017":
+                options = {"max_completion_tokens": 500, "extra_body": {"reasoning": {"effort": "none"}},
+                           "response_format": {"type": "json_object"}}
+            reply = self.budget.wait(background(lambda: model.invoke([HumanMessage(content=prompt)], **options)), deadline, timeout=12)
             if not output_problem(reply):
                 data = json.loads(reply.text.strip())
                 if isinstance(data, dict) and data.get("action") in ("continue", "stop") and isinstance(data.get("reason"), str):

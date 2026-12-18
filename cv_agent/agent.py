@@ -404,13 +404,20 @@ def run_case(d, stop=None, ask_outline=None):
             advice = ""
             supervisor_action = "continue"
             if review.planner is not None:
-                yield from mask_review.run(review, review.planner)
+                decision = orchestrator.supervisor(review.planner, "start", "Baseline trace is available. Decide whether to begin outline review.")
+                supervisor_action, advice = decision["action"], decision["reason"]
+                yield {"type": "step", "kind": "output", "title": "Supervisor started review", "lang": "", "body": f"{supervisor_action}: {advice}"}
+                if supervisor_action == "stop":
+                    review.result["mask_review"] = {"status": "unresolved", "roots": [], "message": "Supervisor stopped before outline review. " + advice}
+                    review._save()
+                else:
+                    yield from mask_review.run(review, review.planner)
                 if review.revision:
                     n += 1
                     yield {"type": "attempt", "n": n, "result": copy.deepcopy(review.result)}
                     media = list(_attempt_media(sb, d, n, review.result))
                     yield from media
-                if review.mask_open and not budget.stop():
+                if review.mask_open and not budget.stop() and supervisor_action != "stop":
                     yield from provisional_review(review)
                 if not review.mask_open and not budget.stop():
                     summary = (f"Outline verified. {len(review.result['roots'])} roots, "
@@ -485,17 +492,29 @@ def run_case(d, stop=None, ask_outline=None):
             outcome = review.result["mask_review"].get("message", "Automatic outline verification incomplete.")
         elif not budget.stop() and review.planner is not None:
             ready = not plan_blocker(review, reports)
+            if ready:
+                decision = orchestrator.supervisor(review.planner, "plan", f"Review checks passed. {len(reports)} engineer reports available. Decide whether to request a final review.")
+                yield {"type": "step", "kind": "output", "title": "Supervisor final checkpoint", "lang": "", "body": f"{decision['action']}: {decision['reason']}"}
+                if decision["action"] == "stop":
+                    ready = False
+                    outcome = "Supervisor stopped before final plan. " + decision["reason"]
             yield {"type": "todos", "todos": [dict(x, status="completed" if ready and i < 2 else
                    "in_progress" if ready and i == 2 else "pending") for i, x in enumerate(todos)]}
             yield {"type": "call", "tool": "submit_decision", "id": "final-plan", "box": None,
                    "canal_id": None, "points": None, "at": None, "reason": None}
             try:
-                outcome = write_plan(review, review.planner, claim, reports, facts(d), submit, PLAN_REQUIREMENTS)
+                if ready:
+                    outcome = write_plan(review, review.planner, claim, reports, facts(d), submit, PLAN_REQUIREMENTS)
+                elif outcome == "No decision submitted.":
+                    outcome = plan_blocker(review, reports) or outcome
             except Exception as exc:
                 outcome = f"Plan unavailable ({type(exc).__name__}). Check the measured traces manually."
             log.write(json.dumps({"type": "plan", "content": review.decision or outcome}) + "\n")
             yield {"type": "result", "id": "final-plan", "status": "ok" if review.decision else "rejected",
                    "text": review.decision or outcome, "calls": review.calls, "budget": review.BUDGET, "edit": None}
+        yield {"type": "step", "kind": "output", "title": "Supervisor finished", "lang": "",
+               "body": "Review checks passed and a final plan was recorded." if review.decision else
+                       "Review remains incomplete. " + outcome}
         if review.decision:
             yield {"type": "todos", "todos": [{"content": c, "status": "completed"} for c in PLAN]}  # the plan is done when the decision is in
             open(os.path.join(d, "decision.md"), "w", encoding="utf-8").write(review.decision)
