@@ -5,14 +5,14 @@ import CodeRuns from "./CodeRuns";
 
 const CODE = new Set(["execute", "write_file", "edit_file"]);  // code output is drawn only when the code says so (PLOT lines)
 import { itemBox, plotOf } from "./plot";
-import { listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, samMask, saveDoctor, select, undoMask, sendFeedback, upload, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
+import { answerOutline, type OutlineQuestion, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, samMask, saveDoctor, select, undoMask, sendFeedback, upload, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
 import { history, useRec } from "./store";
 import ToothChart from "./ToothChart";
 import { findings as buildFindings, frames as buildFrames, type Finding, type Timed } from "./frames";
 import { StatusBar, StepList, Strip, Thumb } from "./Activity";
 
 const METHOD_NAMES: Record<string, string> = {
-  mask: "segmentation", profile: "intensity profile", ridge: "Hessian ridge", tophat: "black top-hat", minpath: "minimal path",
+  mask: "segmentation", profile: "intensity profile", ridge: "Hessian ridge", tophat: "black top-hat", minpath: "minimal path", apex: "Apex filter",
   frangi: "Frangi vesselness", gabor: "Gabor filter", lcr: "local contrast", gmm: "GMM clustering", kmeans: "k-means clustering",
   "root-completion": "anchored path search", "ai-edit": "drawn by the AI", probability: "canal probability", strip: "straightened root", overlay: "traces",
 };
@@ -134,6 +134,26 @@ type Phase = "empty" | "uploading" | "select" | "ready" | "running" | "done" | "
 
 export default function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
+  const [askOutline, setAskOutline] = useState(false);
+  const [question, setQuestion] = useState<OutlineQuestion | null>(null);
+  const [pins, setPins] = useState<OutlineMark[]>([]);
+  const [pinKind, setPinKind] = useState<OutlineMark["kind"]>("missing");
+  const [sending, setSending] = useState(false);
+  const [seconds, setSeconds] = useState(30);
+  const [answerError, setAnswerError] = useState("");
+  useEffect(() => {
+    if (!question) return;
+    const tick = () => setSeconds(Math.max(0, Math.ceil((question.expires - Date.now()) / 1000)));
+    tick();
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, [question]);
+  async function respond(choice: "clear" | "skip" | "marked") {
+    if (!question || sending) return;
+    setSending(true); setAnswerError("");
+    try { await answerOutline(question, choice, choice === "marked" ? pins : []); }
+    catch (e) { setSending(false); setAnswerError((e as Error).message); }
+  }
   const [phase, setPhase] = useState<Phase>("empty");
   const [stopping, setStopping] = useState(false);
   const [plotHl, setPlotHl] = useState<number | null>(null);  // the item of a code output that is lit on the X-ray
@@ -183,6 +203,18 @@ export default function App() {
   const [showCanals, setShowCanals] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const cycles = useMemo(() => {
+    const items: { label: string; code?: string; outcome?: string }[] = [];
+    for (const step of steps) {
+      if (/^Mask cycle [0-9]+$/.test(step.title) || step.title === "Developing mask correction")
+        items.push({ label: step.body });
+      const current = items.at(-1);
+      if (!current) continue;
+      if (/^Mask cycle [0-9]+ code$/.test(step.title) || step.title === "Root correction code") current.code = step.body;
+      if (/^Mask cycle [0-9]+ result$/.test(step.title) || step.title === "Mask code results") current.outcome = step.body;
+    }
+    return items;
+  }, [steps]);
   const frames = useMemo(() => buildFrames(evs, phase === "running", (meta?.width ?? 1000) / 25), [evs, phase, meta?.width]);
   const cur = sel != null ? frames[sel] ?? null : frames.at(-1) ?? null; // the step on screen
   const replay = sel != null && phase !== "running" && cur ? cur.attempt : null; // replay shows the traces as they were then
@@ -215,7 +247,11 @@ export default function App() {
   }
   const tabs = images[shownAttempt] ?? [];
   const tabImg = tabs.find((t) => t.name === view);
-  const attLayers = layers[shownAttempt] ?? [];
+  const outlineLayers: Layer[] = (audit?.roots ?? []).flatMap(r => r.outline_url ? [{
+    name: `Root ${r.root} outline`, url: r.outline_url, bbox: r.box as Layer["bbox"],
+    caption: "Green shows image edges near the original root outline. Gaps indicate weak filter response."
+  }] : []);
+  const attLayers = [...(layers[shownAttempt] ?? []), ...outlineLayers];
   const layer = source === "diff" || overlay === "none" ? null : (overlay === "auto" ? attLayers[0] : attLayers.find((l) => l.name === overlay)) ?? null;
 
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -252,10 +288,11 @@ export default function App() {
   }, []);
 
   function failed(e: Error) {
-    setPhase("error"); setMsg(e.message); setStopping(false);
+    setQuestion(null); setPhase("error"); setMsg(e.message); setStopping(false);
   }
 
   function clearAnalysis() {
+    setQuestion(null); setPins([]);
     setCam(null); setEvs([]); setSel(null); setGhost(null); setEditLog([]); setStacks([]); stackCount.current = 0;
     setStackSel(null); setTodos([]); setSteps([]); setAttempts([]); setImages({}); setLayers({});
     setFinal(null); setShown(null); setTab("agent"); setView("xray"); setSegFile("auto"); setMaskCheck(null); setOverlay("auto");
@@ -312,17 +349,33 @@ export default function App() {
     clearAnalysis(); setPhase("running"); setTimes({ t0: Date.now(), t1: null });
     setMsg(mode === "agent" ? "Agent is searching for every canal…" : "Tracing with all methods…");
     try {
-      await run(meta.id, { mode, fdi, projection: proj, gemini_consent: consent && !meta.public }, receive);
+      await run(meta.id, { mode, ask_outline: mode === "agent" && askOutline, fdi, projection: proj, gemini_consent: consent && !meta.public }, receive);
     } catch (e) { failed(e as Error); }
   }
 
   function receive(e: Recorded) {
+    if (e.type === "outline_question") {
+      if (e.expires > Date.now()) {
+        setQuestion(e); setPins([]); setSending(false); setAnswerError(""); setPinKind("missing");
+        setView("xray"); setShowSeg(true); setOverlay("none"); setSegFile("auto"); setSel(null);
+        setTab("agent"); setStackSel(null); setMsg("Paused for mask feedback");
+      }
+      return;
+    }
+    if (e.type === "outline_answer") {
+      setQuestion(null); setPins([]); setSending(false); setOverlay("auto");
+      const body = e.choice === "marked" ? e.marks.map((p,i) => `${i+1}. ${p.kind} at (${p.x}, ${p.y})`).join("\n")
+        : ({clear: "No problem reported.", skip: "Automatic review selected.", timeout: "Resumed automatically.", stopped: "Stopped."})[e.choice];
+      setSteps(prev => [...prev, {type:"step", kind:"output", title:"Canvas feedback", lang:"", body}]);
+      setMsg(e.choice === "marked" ? "Inspecting the marked areas..." : "Checking root outlines...");
+      return;
+    }
     if (e.type === "final" || e.type === "error") {
-      setGhost(null); setStopping(false);
+      setQuestion(null); setGhost(null); setStopping(false);
       setMaskCheck(prev => prev?.status === "checking" ? { ...prev, status: "unresolved", message: "Segmentation review interrupted." } : prev);
       setTimes(x => ({ ...x, t1: e.at_ms ?? Date.now() }));
     }
-    if (e.type === "call" || e.type === "result" || e.type === "attempt") setEvs((l) => [...l, { e, t: e.at_ms ?? Date.now() }]);
+    if (e.type === "call" || e.type === "result" || e.type === "attempt" || e.type === "mask_review") setEvs((l) => [...l, { e, t: e.at_ms ?? Date.now() }]);
     if (e.type === "call" && e.tool === "review_outline") {
       setMsg("Checking segmentation at each root tip...");
       setMaskCheck({ status: "checking", roots: [] });
@@ -330,7 +383,7 @@ export default function App() {
     if (e.type === "call" || e.type === "result") return;
     if (e.type === "mask_review") {
       setMaskCheck(e.review);
-      if (e.review.status === "corrected") {
+      if (e.review.status === "corrected" || e.review.partial) {
         compareMask("auto");
         if (e.review.source === "markup") {
           const boxes = e.review.roots.map(r => r.box);
@@ -339,7 +392,7 @@ export default function App() {
         }
       }
       setMsg(e.review.message ?? ({ checking: "Verifying mask changes...", corrected: "Updated segmentation and traces.",
-        unchanged: "Outline checked. No change proposed.", unresolved: "Outline needs manual review." })[e.review.status]);
+        unchanged: "Outline checked. No change proposed.", unresolved: "Automatic review found uncertain margins." })[e.review.status]);
     }
     else if (e.type === "todos") setTodos(e.todos);
     else if (e.type === "step") setSteps((s) => [...s, e]);
@@ -351,11 +404,16 @@ export default function App() {
     }
     else if (e.type === "attempt") {
       setAttempts((a) => [...a, e.result]);
+      if (e.result.ai_mask || e.n === 1) {
+        setGhost(null); setPlotHl(null); setHot(null); setFid(null); setStackSel(null);
+        if (e.result.ai_mask) setOverlay("none");
+        setSegFile("auto"); setShowCanals(true);
+      }
       setShown(null); setSel(null); setView("xray"); setStackSel(null); setPlotHl(null);
     }
     else if (e.type === "images") setImages((m) => ({ ...m, [e.attempt]: e.images }));
     else if (e.type === "layers") setLayers((m) => ({ ...m, [e.attempt]: e.layers }));
-    else if (e.type === "final") { setFinal(e); setPhase(e.result ? "done" : "error"); setStopping(false); setMsg(!e.result ? "No trace produced." : e.stopped ? "Analysis stopped. Showing what the agent had done so far." : e.result.review_status === "reviewed" ? "Review complete." : "Trace available without a completed review."); if (e.result && e.result.mask_review?.status !== "unresolved" && e.result.mask_review?.source !== "markup") setTab("findings"); }
+    else if (e.type === "final") { setFinal(e); setPhase(e.result ? "done" : "error"); setStopping(false); setMsg(!e.result ? "No trace produced." : e.stopped ? "Analysis stopped. Showing what the agent had done so far." : e.result.verification_notes ? "Automatic review finished. Provisional findings are available." : e.result.review_status === "reviewed" ? "Review complete." : "Trace available without a completed review."); if (e.result?.verification_notes) { setSel(null); setShown(null); setTab("findings"); } else if (e.result && e.result.mask_review?.status !== "unresolved" && e.result.mask_review?.source !== "markup") setTab("findings"); }
     else if (e.type === "error") { setPhase("error"); setMsg(e.message); }
   }
 
@@ -399,13 +457,13 @@ export default function App() {
       <main>
         <div className="stagewrap">
         <StatusBar frames={frames} todos={todos} running={phase === "running"} t0={times.t0} t1={times.t1} follow={follow} setFollow={setFollow}
-          hint={phase === "done" ? (result?.review_status === "reviewed" ? "Review complete" : "Trace only / review incomplete") : phase === "error" ? "Stopped" : phase === "ready" ? "Ready to analyse" : phase === "uploading" ? "Reading the X-ray" : meta ? "Select a tooth" : "Open an X-ray to start"} />
+          hint={phase === "done" ? (result?.verification_notes ? "Verification checklist ready" : result?.review_status === "reviewed" ? "Review complete" : "Trace only / review incomplete") : phase === "error" ? "Stopped" : phase === "ready" ? "Ready to analyse" : phase === "uploading" ? "Reading the X-ray" : meta ? "Select a tooth" : "Open an X-ray to start"} />
         <section className="stage"
           onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
           {meta && (
             <div className="viewtabs">
               <button className={view === "xray" || !tabImg ? "on" : ""} onClick={() => setView("xray")}>X-ray</button>
-              {tabs.map((t) => (
+              {!question && tabs.map((t) => (
                 <button key={t.name} className={view === t.name ? "on" : ""} onClick={() => setView(t.name)} title={t.caption}>{METHOD_NAMES[t.name] ?? t.name}</button>
               ))}
               {tabs.length > 0 && <span className="att">attempt {shownAttempt}</span>}
@@ -414,7 +472,7 @@ export default function App() {
           {meta ? (
             <div className="stagebody">
               <Viewer meta={meta} selected={picked} outlines={contours?.outlines ?? outlines} pulp={contours?.pulp ?? pulp} result={showCanals ? result : null} showSeg={showSeg} segFile={segUrl} showCanals={showCanals}
-                stack={stackSel != null ? stacks[stackSel] : null} layer={layer} opacity={opacity} onPick={(id, mod) => onPick(id, mod || multi)}
+                stack={stackSel != null ? stacks[stackSel] : null} layer={layer} opacity={question && overlay === "apex" ? 1 : opacity} onPick={(id, mod) => onPick(id, mod || multi)}
                 cam={cam} onUserCamera={() => setFollow(false)}
                 focus={onFindings ? (fsel?.box ? { box: fsel.box, label: fsel.title } : null) : focused}
                 marks={onFindings ? (showCanals ? found : []) : frames.slice(0, sel != null ? sel + 1 : undefined)}
@@ -428,8 +486,10 @@ export default function App() {
                   const r = useRec.getState().rec;
                   setRec({ ...r, traces: [...r.traces.filter((t) => t.label !== id), { points: pts, label: id }] });
                 }}
-                doctor={rec.traces.map((t) => t.points)} draft={draft} drawing={drawing || region} closed={region} onPoint={(p) => {
-                  if (region && smart && meta) {
+                doctor={rec.traces.map((t) => t.points)} pins={question ? pins : undefined}
+                draft={question ? [] : draft} drawing={!!question || drawing || region} closed={region}
+                onPoint={(p) => {
+                  if (!question && region && smart && meta) {
                     const pts = [...samPts, { p, l: neg ? 0 : 1 }]; setSamPts(pts);
                     samMask(meta.id, pts.map((x) => x.p), pts.map((x) => x.l)).then((polys) => {
                       const area = (q: Pt[]) => Math.abs(q.reduce((a, c, i) => a + c[0] * q[(i + 1) % q.length][1] - q[(i + 1) % q.length][0] * c[1], 0));
@@ -437,7 +497,9 @@ export default function App() {
                     }).catch((e) => setMsg(String(e.message)));
                     return;
                   }
-                  setDraft((d) => [...d, p]);
+                  if (!question) { setDraft(d => [...d,p]); return; }
+                  if (!sending && seconds > 0 && p[0]>=0 && p[1]>=0 && p[0]<meta.width && p[1]<meta.height)
+                    setPins(prev => prev.length < 12 ? [...prev, {x:p[0], y:p[1], kind:pinKind}] : prev);
                 }} />
               {!onFindings && <Bubbles frames={frames} running={phase === "running"} />}
               {tabImg && (
@@ -453,7 +515,7 @@ export default function App() {
               <div>DICOM, JPEG or PNG · Analyse sends preview images to your AI model; quick trace stays on this machine</div>
             </div>
           )}
-          {meta && !tabImg && (
+          {meta && !tabImg && !question && (
             <>
               <div className="hint">{phase === "select" ? "Click a tooth" : msg}</div>
               <div className="toggles">
@@ -489,7 +551,28 @@ export default function App() {
             </>
           )}
         </section>
-        {meta && <Strip frames={frames} cur={cur} meta={meta} attempts={attempts} running={phase === "running"} sel={sel} setSel={setSel} pick={pickStep} setHot={setHot} steps={steps} />}
+        {question && <section className="askmask" aria-label="Mask feedback">
+          <div className="asktop"><strong role="status">Do you see a problem with the mask?</strong>
+            <span>Auto-resume in {seconds}s</span></div>
+          <div className="asktime"><i style={{width: `${seconds/30*100}%`}} /></div>
+          <div className="asktools">
+            <button aria-pressed={pinKind === "missing"} onClick={() => setPinKind("missing")}>+ Missing</button>
+            <button aria-pressed={pinKind === "excess"} onClick={() => setPinKind("excess")}>- Excess</button>
+            <button disabled={!pins.length || sending} onClick={() => setPins(p=>p.slice(0,-1))}>Undo</button>
+            {attLayers.some(l => l.name === "apex") && <button aria-pressed={overlay === "apex"}
+              onClick={() => setOverlay(v=>v === "apex" ? "none" : "apex")}>
+              {overlay === "apex" ? "Original X-ray" : "Apex filter"}</button>}
+            <button aria-pressed={showSeg} onClick={() => setShowSeg(v=>!v)}>{showSeg ? "Hide mask" : "Show mask"}</button>
+            <button aria-pressed={showCanals} onClick={() => setShowCanals(v=>!v)}>{showCanals ? "Hide canals" : "Show canals"}</button>
+          </div>
+          <div className="askfoot">
+            <span>{answerError || (pins.length === 12 ? "12 pins added. Undo to replace a pin." : "Choose a tool and click the X-ray. The agent draws the correction.")}</span>
+            <button disabled={sending || !seconds} onClick={() => respond("skip")}>{pins.length ? "Discard & skip" : "Skip"}</button>
+            <button className="primary" disabled={sending || !seconds} onClick={() => respond(pins.length ? "marked" : "clear")}>
+              {sending ? "Resuming..." : pins.length ? `Send ${pins.length} & resume` : "Looks good"}</button>
+          </div>
+        </section>}
+        {meta && !question && <Strip frames={frames} cur={cur} meta={meta} attempts={attempts} running={phase === "running"} sel={sel} setSel={setSel} pick={pickStep} setHot={setHot} steps={steps} />}
         </div>
 
         <aside>
@@ -498,11 +581,15 @@ export default function App() {
             <div className="seg3">
               {["straight", "mesial", "distal"].map((p) => <button key={p} disabled={locked} className={proj === p ? "on" : ""} onClick={() => setProj(p)}>{p}</button>)}
             </div>
+            <label className="askoption" title="Pause once on the X-ray for up to 30 seconds">
+              <input type="checkbox" checked={askOutline} disabled={locked} onChange={e=>setAskOutline(e.target.checked)} />
+              Ask on canvas
+            </label>
             <button className="primary" disabled={!canRun} onClick={() => start("agent")}>
               {phase === "running" ? <span className="spin" /> : null}Analyse
             </button>
             {phase === "running" && <button className="stop" disabled={stopping} onClick={stop} title="End the analysis after the agent's current step; the traces so far are kept">{stopping ? "Stopping…" : "Stop"}</button>}
-            <button className="link" disabled={!canRun} onClick={() => start("quick")} title="One run of every CV method, no AI">quick trace</button>
+            <button className="link" disabled={!canRun} onClick={() => start("quick")} title="Recompute canals from the selected base mask in a new run, using all local filters">{result ? "Redraw traces" : "Quick trace"}</button>
           </div>
           {meta && !archived && !meta.public && (
             <label className="consent">
@@ -517,27 +604,67 @@ export default function App() {
             <button className={tab === "doctor" ? "on" : ""} onClick={() => setTab("doctor")} disabled={!meta || locked}>Doctor</button>
           </div>
 
+          {cycles.length > 0 && tab !== "doctor" && <section className="maskcheck">
+            <strong>Mask correction ? {cycles.length} {cycles.length === 1 ? "cycle" : "cycles"}</strong>
+            {cycles.map((cycle, i) => <details key={i}>
+              <summary>{i+1}. {cycle.outcome ?? (phase === "running" ? cycle.label : "No result recorded")}</summary>
+              <div>{cycle.label}</div>
+              {cycle.code && <pre style={{whiteSpace:"pre-wrap", overflowWrap:"anywhere", maxHeight:220, overflow:"auto"}}>{cycle.code}</pre>}
+            </details>)}
+            {final?.result?.verification_notes && <button className="link" onClick={() => {
+              setShown(null); setSel(null); setTab("findings");
+            }}>View provisional findings</button>}
+          </section>}
           {!audit && final?.result && !final.result.ai_mask && tab !== "doctor" && (
             <div className="maskcheck">Original segmentation displayed. No AI mask change recorded for this run.</div>
           )}
           {audit && tab !== "doctor" && (
             <section className="maskcheck" data-state={audit.status} aria-label="Segmentation review">
               <strong aria-live="polite">Segmentation / {({ checking: "checking root outlines", corrected: "corrected and retraced",
-                unchanged: "checked, unchanged", unresolved: "needs review" })[audit.status]}</strong>
+                unchanged: "checked, unchanged", unresolved: audit.partial ? "partially corrected" : "uncertain margins" })[audit.status]}</strong>
               {audit.message && <div>{audit.message}</div>}
+              {audit.draft_url && <div>
+                <a href={audit.draft_url} target="_blank" rel="noreferrer">View proposed mask changes</a>
+                <div>Draft only. Green shows additions and red shows removals. Traces use the original mask.</div>
+              </div>}
               {latestMask && <div className="maskcompare">
                 {([["mask.png", "Before"], ["mask_ai.png", "After"], ["diff", "Changes"]] as const).map(([key, label]) =>
                   <button key={key} aria-pressed={showSeg && source === key} onClick={() => compareMask(key)}>{label}</button>)}
                 <span>+{latestMask.added} px</span><span>-{latestMask.removed} px</span>
               </div>}
               {audit.roots.map(r => <details key={r.root}>
-                <summary>Root {r.root} / {r.action}{r.change && audit.status === "corrected" ? " / " + r.change : ""}</summary>
+                <summary>Root {r.root} / {r.action}{r.change && (audit.status === "corrected" || audit.partial) ? " / " + r.change : ""}</summary>
                 {r.gap != null && <div>Film-only tip estimate / {r.gap} px outside the original mask</div>}
                 {r.evidence && r.evidence !== r.reason && <div>{r.evidence}</div>}
                 <div>{r.reason}</div>
+                {r.automatic_url && <a href={r.automatic_url} target="_blank" rel="noreferrer">
+                  <img style={{width: "100%"}} src={r.automatic_url} alt={`Root ${r.root} automatic alternative`} />
+                  Additional automatic proposal in green
+                </a>}
+                {r.refined_url && <a href={r.refined_url} target="_blank" rel="noreferrer">
+                  <img style={{width: "100%"}} src={r.refined_url} alt={`Root ${r.root} code proposal`} />
+                  Agent code proposed {r.refined_pixels} green pixels for review.
+                </a>}
+                {r.flood && <div>Flood fill / {r.flood}</div>}
+                {r.flood_url && <a href={r.flood_url} target="_blank" rel="noreferrer">
+                  <img style={{width: "100%"}} src={r.flood_url} alt={`Root ${r.root} flood fill proposal`} />
+                  Green shows the proposal. Cyan shows the original outline.
+                </a>}
+                {r.outline_url && <button className="link" onClick={() => {
+                  setView("xray"); setSegFile("auto"); setShowSeg(false); setStackSel(null);
+                  setOverlay(`Root ${r.root} outline`); setCam({ box: r.box, key: Date.now() });
+                }}>Show outline filter on X-ray</button>}
+                {r.map_url && <div>
+                  <a href={r.map_url} target="_blank" rel="noreferrer">
+                    <img style={{width: "100%"}} src={r.map_url} alt={`Root ${r.root} deformation and filter maps`} />
+                    Open deformation and filter maps
+                  </a>
+                  {r.outline_url && <div>Bright arcs show edges near the original outline. Gaps are inconclusive.</div>}
+                  <div>Cyan shows the original outline. Yellow arrows suggest shifts toward nearby edges.</div>
+                </div>}
                 <button className="link" onClick={() => { setView("xray"); setCam({ box: r.box, key: Date.now() }); }}>Zoom to tip</button>
               </details>)}
-              {audit.status === "unresolved" && !locked && <button className="link" onClick={() => setTab("doctor")}>Correct in Doctor</button>}
+
             </section>
           )}
           {tab === "agent" ? (
@@ -701,7 +828,9 @@ function Findings({ r, meta, items, sel, pick, setHot, final }: {
 
   return (
     <div className="findings" ref={box}>
-      {r.review_status !== "reviewed" && <p className="err">{r.review_status === "pending_retrace"
+      {r.verification_notes && <details className="step plan" open><summary>Provisional canal review</summary>
+        <pre>{r.verification_notes}</pre></details>}
+      {!r.verification_notes && r.review_status !== "reviewed" && <p className="err">{r.review_status === "pending_retrace"
         ? "Mask changed without a successful retrace. These paths belong to the previous mask."
         : "No completed AI review recorded for this trace."}</p>}
       {items.length > 0 && (
@@ -802,7 +931,7 @@ function Findings({ r, meta, items, sel, pick, setHot, final }: {
           {r.method?.map((m, i) => <p key={`m${i}`} className="method">{m}</p>)}
         </div>
       )}
-      {final?.plan && <details className="step plan" open><summary>Operation plan (AI endodontist, not validated)</summary><pre>{final.plan}</pre></details>}
+      {final?.plan && !r.verification_notes && <details className="step plan" open><summary>Operation plan (AI endodontist, not validated)</summary><pre>{final.plan}</pre></details>}
       {final?.search_log && <details className="step"><summary>Search log</summary><pre>{final.search_log}</pre></details>}
       {final?.script && <details className="step"><summary>Code used</summary><pre className="python">{final.script}</pre></details>}
       <p className="disclaimer">Hidden canals are candidates from one 2-D view. Working length is a planning estimate — confirm with an apex locator / radiograph.</p>

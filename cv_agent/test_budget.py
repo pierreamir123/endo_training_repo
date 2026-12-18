@@ -13,12 +13,31 @@ from unittest.mock import Mock, patch
 import agent
 import sessions
 from llm import ToolArgsChat
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-from run_budget import write_plan, Budget, EXPLORE, PLAN_END, TimedReview, valid_report
+from run_budget import write_plan, Budget, EXPLORE, PLAN_END, TimedReview
+from review_checks import findings
 
 
 class TimingTests(unittest.TestCase):
+    def test_open_ended_request_still_has_its_own_timeout(self):
+        budget = Budget(open_ended=True)
+        future = Mock()
+        future.result.side_effect = TimeoutError
+        future.done.return_value = False
+        with patch("run_budget.time.monotonic", side_effect=[0, 21.9, 21.9, 22]):
+            with self.assertRaises(TimeoutError):
+                budget.wait(future, 22, timeout=22)
+        self.assertAlmostEqual(future.result.call_args.kwargs["timeout"], 0.1)
+
+    def test_engineering_result_status(self):
+        review = SimpleNamespace(calls=1, BUDGET=18, result={"canals": [{"id": "C1"}]})
+        line = "C1 kept based on continuous ridge and outline evidence."
+        for status, expected in [("success", "ok"), ("error", "rejected")]:
+            message = ToolMessage(content=[{"type": "text", "text": line}], name="task",
+                                  status=status, tool_call_id="root-job-1")
+            self.assertEqual(agent.activity(message, review, [])[0]["status"], expected)
+
     def test_reserved_plan_time(self):
         now = [0]
         budget = Budget(clock=lambda: now[0])
@@ -59,17 +78,30 @@ class TimingTests(unittest.TestCase):
             review.decision = data["decision"]
             return "Recorded"
         submit.invoke.side_effect = accept
-        self.assertIn("incomplete", write_plan(review, model, "", [], "", submit, ""))
+        self.assertIn("incomplete", write_plan(review, model, "", {}, "", submit, ""))
         model.invoke.assert_not_called()
-        self.assertEqual(write_plan(review, model, "", ["job"], "", submit, ""), "Recorded")
+        self.assertEqual(write_plan(review, model, "", {"job": "C1 kept based on the evidence from the image and 70% support."}, "", submit, ""), "Recorded")
         self.assertEqual(model.invoke.call_count, 2)
         submit.invoke.assert_called_once()
 
     def test_report(self):
         canals = [{"id": "C1"}]
-        self.assertFalse(valid_report("I'll start by reading the relevant skills and looking at the assigned root.", canals))
-        self.assertFalse(valid_report("C10 kept based on the evidence from the image and 70% support.", canals))
-        self.assertTrue(valid_report("C1 kept based on the evidence from the image and 70% support.", canals))
+        self.assertFalse(findings("I'll start by reading the relevant skills and looking at the assigned root.", canals))
+        self.assertFalse(findings("C10 kept based on the evidence from the image and 70% support.", canals))
+        self.assertTrue(findings("C1 kept based on the evidence from the image and 70% support.", canals))
+
+    def test_progress_driven_agent(self):
+        now = [0]
+        budget = Budget(clock=lambda: now[0], open_ended=True)
+        now[0] = 901
+        self.assertTrue(all(budget.take_turn() for _ in range(30)))
+        ready = Future()
+        ready.set_result("completed")
+        self.assertEqual(budget.wait(ready, EXPLORE), "completed")
+        budget.stop = lambda: True
+        self.assertFalse(budget.take_turn())
+        with self.assertRaises(TimeoutError):
+            budget.wait(Future(), EXPLORE)
 
     def test_shared_limits(self):
         budget = Budget()
@@ -107,7 +139,8 @@ def offline_case(cid):
                                 " outline. Operation plan. Access. Working length. Shaping. Irrigation. Obturation. Risks. Questions.")
             elif "task" not in tools:
                 turns.append("engineer")
-                msg = AIMessage("Offline engineer report C1 C2 C3 kept based on visible outline evidence. Test only.")
+                msg = AIMessage("\n".join(c["id"] + " kept based on visible outline evidence. Test only."
+                                         for c in sessions.read(Path(tmp) / "result.json")["canals"]))
             else:
                 msg = AIMessage("Done")
             return ChatResult(generations=[ChatGeneration(message=msg)])

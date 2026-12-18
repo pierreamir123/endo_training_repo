@@ -62,6 +62,9 @@ def main():
 
     model = PRNet(in_channels=IN_CHANNELS, num_classes=NUM_CLASSES, input_size=CROP).to(device)
     ckpt = torch.load(a.ckpt, map_location=device)
+    if ckpt["num_classes"] != NUM_CLASSES:
+        raise SystemExit(f"{a.ckpt} has {ckpt['num_classes']} classes, dataset.py is set to {NUM_CLASSES} - "
+                         "set PRAD_KEEP_CLASSES (10-class runs: 1,2,3,4,5,6,7,8,9)")
     model.load_state_dict(ckpt["model"])
     model.eval()
     print(f"loaded {a.ckpt} (epoch {ckpt.get('epoch')}, val_dice {ckpt.get('val_dice')})")

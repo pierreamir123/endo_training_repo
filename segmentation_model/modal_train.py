@@ -75,7 +75,8 @@ TIMEOUT = int(float(os.environ.get("MODAL_TIMEOUT_H", 24)) * 3600)
 # reads ran ~4 files/s (slower than recomputing) and a stopped run left truncated files.
 @app.function(image=image, gpu=GPU, volumes=VOLS, timeout=TIMEOUT, cpu=6, memory=12288,
               secrets=[modal.Secret.from_name("endo"),
-                       modal.Secret.from_dict({"PRAD_DATA_ROOT": "/data"})])
+                       modal.Secret.from_dict({"PRAD_DATA_ROOT": "/data",
+                                               "PRAD_PREP": os.environ.get("PRAD_PREP", "ahe")})])
 def train(args: str = "--epochs 18 --batch-size 8 --workers 6 --cache ram --wandb offline"):
     import threading
 

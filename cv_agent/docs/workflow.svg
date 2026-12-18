@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 990 620" width="990" height="620" font-family="Segoe UI,Arial,sans-serif" role="img" aria-label="Canal analysis and review workflow">
+<defs><marker id="tip" orient="auto" markerWidth="6" markerHeight="6" refX="5" refY="3"><path d="M0 0L6 3L0 6Z" fill="#18364a"/></marker></defs>
+<rect width="990" height="620" fill="white"/>
+<text x="495" y="51" font-size="29" fill="#18364a" text-anchor="middle" font-weight="600">Canal analysis and review</text>
+<rect x="30" y="102" width="270" height="88" rx="14" fill="#edf4ff" stroke="#245690" stroke-width="2"/>
+<text x="165" y="136" font-size="19" fill="#245690" text-anchor="middle" font-weight="600">01   Select tooth</text>
+<text x="165" y="164" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Image, mask and region</text>
+<rect x="360" y="102" width="270" height="88" rx="14" fill="#edf4ff" stroke="#245690" stroke-width="2"/>
+<text x="495" y="136" font-size="19" fill="#245690" text-anchor="middle" font-weight="600">02   Save run inputs</text>
+<text x="495" y="164" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Snapshot and event journal</text>
+<rect x="690" y="102" width="270" height="88" rx="14" fill="#edf4ff" stroke="#245690" stroke-width="2"/>
+<text x="825" y="136" font-size="19" fill="#245690" text-anchor="middle" font-weight="600">03   Trace in Docker</text>
+<text x="825" y="164" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Save baseline and overlays</text>
+<path d="M306 146l46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M636 146l46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="690" y="264" width="270" height="88" rx="14" fill="#e0f6ef" stroke="#116859" stroke-width="2"/>
+<text x="825" y="298" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">04   Verify outline</text>
+<text x="825" y="326" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Stage edits and retrace</text>
+<rect x="360" y="264" width="270" height="88" rx="14" fill="#e0f6ef" stroke="#116859" stroke-width="2"/>
+<text x="495" y="298" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">05   Review roots</text>
+<text x="495" y="326" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Up to two parallel jobs</text>
+<rect x="30" y="264" width="270" height="88" rx="14" fill="#e0f6ef" stroke="#116859" stroke-width="2"/>
+<text x="165" y="298" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">06   Check coverage</text>
+<text x="165" y="326" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Canal findings and pairs</text>
+<path d="M825 196l0 61" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M684 308l-46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M354 308l-46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="30" y="440" width="270" height="88" rx="14" fill="#e0f6ef" stroke="#116859" stroke-width="2"/>
+<text x="165" y="474" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">07   Validate plan</text>
+<text x="165" y="502" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Allow one correction</text>
+<rect x="360" y="440" width="270" height="88" rx="14" fill="#edf4ff" stroke="#245690" stroke-width="2"/>
+<text x="495" y="474" font-size="19" fill="#245690" text-anchor="middle" font-weight="600">08   Dentist review</text>
+<text x="495" y="502" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Replay, inspect and correct</text>
+<rect x="690" y="440" width="270" height="88" rx="14" fill="#fff3df" stroke="#99520f" stroke-width="2"/>
+<text x="825" y="474" font-size="19" fill="#99520f" text-anchor="middle" font-weight="600">Incomplete review</text>
+<text x="825" y="502" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Manual verification needed</text>
+<path d="M165 358l0 75" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M306 484l46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M825 358l0 75" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M684 484l-46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
+<text x="237.5" y="393" font-size="15" fill="#116859" text-anchor="middle" font-weight="400">Checks pass</text>
+<text x="907.5" y="393" font-size="15" fill="#99520f" text-anchor="middle" font-weight="400">Unresolved</text>
+<text x="495" y="581" font-size="16" fill="#33475b" text-anchor="middle" font-weight="400">Quick mode ends after tracing. Missing findings or a failed plan check also require manual review.</text>
+</svg>

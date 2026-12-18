@@ -34,6 +34,13 @@ class MaskTests(unittest.TestCase):
         self.r.budget = Budget()
         self.initial = m
 
+    def test_tooth_erase_preserves_pulp(self):
+        self.r.mask[100:105, 100:105] = 7
+        before = self.r.mask == 7
+        result = self.r.edit_mask("erase", "tooth", [[98, 98], [107, 98], [107, 107], [98, 107]], "test")
+        self.assertFalse(result.startswith("Rejected"), result)
+        np.testing.assert_array_equal(self.r.mask == 7, before)
+
     def run_check(self, landmark=(100, 238), **proposal):
         model = Mock()
         model.invoke.return_value.text = json.dumps({"roots": [{"reason": "Test only", "root": 1, **proposal}]})
@@ -42,6 +49,40 @@ class MaskTests(unittest.TestCase):
         model.invoke.side_effect = [first, decision, decision]
         events = list(mask_review.run(self.r, model))
         return next(e["review"] for e in reversed(events) if e["type"] == "mask_review")
+
+    def test_localization_timeout_then_recovery(self):
+        model = Mock(model_name="deepseek/deepseek-v4.1-flash-1017")
+        model.invoke.side_effect = [
+            TimeoutError(),
+            Mock(text='{"roots":[{"root":1,"tip":[100,238],"evidence":"Test margins"}]}'),
+            Mock(text='{"roots":[{"root":1,"action":"keep","reason":"Test only"}]}'),
+        ]
+        events = list(mask_review.run(self.r, model))
+        messages = [e["review"]["message"] for e in events if e["type"] == "mask_review"
+                    and e["review"]["status"] == "checking"]
+        self.assertIn("Attempt 1 timed out", messages[1])
+        self.assertIn("Mask comparison", messages[2])
+        self.assertEqual(events[-2]["review"]["status"], "unchanged")
+        self.assertEqual(model.invoke.call_args_list[0].kwargs["timeout"], 26)
+
+    def test_stop_before_request(self):
+        model = Mock()
+        stream = mask_review.run(self.r, model)
+        next(stream)
+        next(stream)
+        self.r.budget.stop = lambda: True
+        self.assertIn("stopped by user", list(stream)[-1]["text"])
+        model.invoke.assert_not_called()
+        self.assertTrue(self.r.mask_open)
+
+    def test_timeout_preserves_mask(self):
+        model = Mock()
+        model.invoke.side_effect = TimeoutError()
+        events = list(mask_review.run(self.r, model))
+        self.assertEqual(model.invoke.call_count, 2)
+        self.assertIn("Root localization failed. Attempt 2 timed out", events[-1]["text"])
+        self.assertTrue(self.r.mask_open)
+        np.testing.assert_array_equal(self.r.mask, self.initial)
 
     def test_keep_and_uncertain(self):
         self.assertEqual(self.run_check(action="uncertain")["status"], "unresolved")
@@ -61,6 +102,34 @@ class MaskTests(unittest.TestCase):
         self.assertEqual(record["status"], "unresolved")
         self.assertGreater(record["roots"][0]["gap"], 30)
         self.assertTrue(self.r.mask_open)
+        self.sb.execute.assert_not_called()
+
+    def test_flood_extension(self):
+        cv2.ellipse(self.r.gray, (100, 230), (31, 38), 0, 0, 360, 160, -1)
+        record = self.run_check(action="flood", landmark=(100, 267))
+        self.assertEqual(record["status"], "corrected", record)
+        self.assertTrue(self.r.tooth[255, 100])
+        self.assertFalse(self.r.tooth[255, 40])
+        self.sb.execute.assert_called_once()
+        np.testing.assert_array_equal(np.load(self.d / "mask.npy"), self.initial)
+
+    def test_open_hook_is_not_a_valid_extension(self):
+        import mask_flood
+        tooth = self.initial.astype(bool)
+        hook = np.zeros_like(tooth)
+        hook[240:270,120:138] = True
+        hook[256:270,82:138] = True
+        with self.assertRaisesRegex(ValueError, "Hooked"):
+            mask_flood.check_shape(tooth, hook)
+        cleaned = mask_flood.continuous_extension(tooth, hook, ~tooth, (90,265))
+        self.assertFalse(cleaned[262,90])
+        self.assertFalse(cleaned[245,90])
+
+    def test_flood_flat_film(self):
+        self.r.gray.fill(100)
+        record = self.run_check(action="flood", landmark=(100, 267))
+        self.assertEqual(record["status"], "unresolved")
+        np.testing.assert_array_equal(self.r.mask, self.initial)
         self.sb.execute.assert_not_called()
 
     def test_rollback(self):

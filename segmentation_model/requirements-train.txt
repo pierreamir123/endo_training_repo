@@ -11,3 +11,8 @@ PyWavelets==1.9.0
 wandb==0.29.0
 tqdm==4.70.0
 SimpleITK==2.5.6
+opencv-python-headless==5.0.0.93
+# ONNX export + torch-free inference (onnx_infer.py). Deploy images need only onnxruntime + numpy.
+onnx==1.23.2
+onnxruntime==1.32.0
+onnxscript==0.7.2

@@ -1,6 +1,5 @@
-"""One monotonic deadline shared by tracing, both reviewer roles and the final plan."""
+"""Cooperative cancellation and optional phase deadlines for bounded runs."""
 import contextvars
-import re
 import threading
 import numpy as np
 import time
@@ -9,10 +8,11 @@ from concurrent.futures import Future
 from langchain.agents.middleware import AgentMiddleware, ModelResponse
 from langchain_core.messages import AIMessage, HumanMessage
 
+from review_checks import EXHAUSTED, findings, plan_blocker
+
 LIMIT = 300
 EXPLORE = 165
 PLAN_END = 285
-EXHAUSTED = "Exploration limit reached without a final report."
 
 
 def background(fn):
@@ -31,7 +31,8 @@ def background(fn):
 
 
 class Budget:
-    def __init__(self, stop=None, clock=time.monotonic):
+    def __init__(self, stop=None, clock=time.monotonic, *, open_ended=False):
+        self.open_ended = open_ended
         self.clock = clock
         self.start = clock()
         self.stop = stop or (lambda: False)
@@ -40,12 +41,16 @@ class Budget:
         self.code_runs = 0
 
     def left(self, phase):
+        if self.open_ended:
+            return float("inf")
         return max(0, self.start + phase - self.clock())
 
-    def wait(self, future, phase):
-        while not self.stop() and self.left(phase) > 0:
+    def wait(self, future, phase, *, timeout=125):
+        # Bound a stalled request independently of total elapsed run time.
+        until = time.monotonic() + timeout
+        while not self.stop() and self.left(phase) > 0 and time.monotonic() < until:
             try:
-                return future.result(timeout=min(0.25, self.left(phase)))
+                return future.result(timeout=max(0, min(0.25, self.left(phase), until - time.monotonic())))
             except TimeoutError:
                 if future.done():
                     return future.result()
@@ -53,20 +58,10 @@ class Budget:
 
     def take_turn(self):
         with self.lock:
-            if self.stop() or self.left(EXPLORE) < 3 or self.turns >= 17:
+            if self.stop() or self.left(EXPLORE) < 3 or (not self.open_ended and self.turns >= 17):
                 return False
             self.turns += 1
             return True
-
-
-def valid_report(text, canals):
-    """A promise to inspect a root, an empty reply or a limit notice is not a finding."""
-    if len(text.strip()) < 45 or EXHAUSTED in text or "model call limits exceeded" in text.lower():
-        return False
-    ids = set(re.findall(r"\bC\d+\b", text))
-    return (bool(ids.intersection(c["id"] for c in canals))
-            and bool(re.search(r"\b(kept|changed|uncertain|rejected|extended|retained|unchanged|adjusted)\b", text, re.I))
-            and bool(re.search(r"\b(support|outline|gap|pixels?|px|contrast|evidence|ridge|margin|boundary)\b", text, re.I)))
 
 
 class TimedReview(AgentMiddleware):
@@ -90,7 +85,7 @@ class TimedReview(AgentMiddleware):
             job = (f"Check root(s) {group}, box {box}. Only edit canals in your assigned roots. "
                    "Check the apical endpoint, duplicates and possible hidden paths. "
                    f"Current traces {review.summary()}. Candidates {list(review.candidates())}. "
-                   "Finish with a finding for each canal by ID. Say kept, changed or uncertain, and give the "
+                   "Finish with one line per canal starting with its ID. Say kept, changed or uncertain, and give the "
                    "image evidence, support or outline gap. Never reply with an intention to begin.")
             calls.append({"id": f"root-job-{i+1}", "name": "task",
                           "args": {"subagent_type": "cv-engineer", "description": job}})
@@ -105,7 +100,10 @@ class TimedReview(AgentMiddleware):
         if self.engineer:
             # Each engineer graph has its own messages, while its middleware instance is shared.
             turns = sum(isinstance(m, AIMessage) for m in request.messages)
-            if turns >= 3:
+            recent = [str([(t["name"], t["args"]) for t in m.tool_calls])
+                      for m in request.messages if isinstance(m, AIMessage) and m.tool_calls][-3:]
+            repeating = len(recent) == 3 and len(set(recent)) == 1
+            if repeating or (not budget.open_ended and turns >= 3):
                 request = request.override(tools=[], tool_choice=None, messages=[*request.messages, HumanMessage(
                     "Return the engineering report now, as plain text. For each assigned canal give its C number, "
                     "kept/changed/uncertain, specific image evidence and outstanding uncertainty. No more tools.")])
@@ -124,7 +122,7 @@ class TimedReview(AgentMiddleware):
             if call["name"] == "execute":
                 budget.code_runs += 1
             if (budget.stop() or self.review.decision or budget.left(EXPLORE) <= 0
-                    or (call["name"] == "execute" and budget.code_runs > 5)):
+                    or (not budget.open_ended and call["name"] == "execute" and budget.code_runs > 5)):
                 return ToolMessage(content="Exploration limit reached. Return findings now.",
                                    tool_call_id=call["id"], name=call["name"])
         return handler(request)
@@ -133,14 +131,14 @@ class TimedReview(AgentMiddleware):
 def write_plan(review, model, claim, reports, facts, submit, instructions):
     """A fresh, compact context avoids replaying the full tool history for the final answer."""
     budget = review.budget
-    if review.pending_mask or review.mask_open or not review.result["canals"]:
-        return "Outline review or tracing incomplete. Verify the measurements before planning."
-    if review.need_delegate and min(len(reports), review.delegated) < min(2, len(review.result["roots"])):
-        return "Required engineering checks incomplete. Review these traces manually."
-    if any(c.get("paired") and not c["paired"].get("verdict") for c in review.result["canals"]):
-        return "Paired-canal check still open. A reviewed plan cannot be submitted."
+    blocker = plan_blocker(review, reports)
+    if blocker:
+        return blocker
     if budget.stop() or budget.left(PLAN_END) < 3:
         return "No time left for a verified plan."
+    evidence = {}
+    for report in reports.values():
+        evidence.update(findings(report, review.result['canals']))
     prompt = (
         "Write the complete final review for the dentist. Return the decision itself in Markdown, no tool calls. "
         "Use these current measurements only. Explain the outline at every apex. Name every C and R ID exactly, "
@@ -151,7 +149,8 @@ def write_plan(review, model, claim, reports, facts, submit, instructions):
         "\nPaired checks: " + str([(c["id"], c["paired"].get("verdict"), c["paired"].get("reason"))
                                     for c in review.result["canals"] if c.get("paired")]) +
         "\n" + facts + "\n" + claim + "\nEdits and observations:\n" +
-        "\n".join(review.changes + review.notes[-10:] + reports[-3:])[-6000:])
+        "\n".join(review.changes + review.notes[-10:])[-6000:] +
+        "\nEngineering findings:\n" + "\n".join(evidence.values()))
     images = [review.picture(), review.evidence_picture()]
     blocks = [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + x}} for x in images if x]
     for attempt in range(2):

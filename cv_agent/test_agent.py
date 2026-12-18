@@ -182,7 +182,8 @@ def session_real(d, mask, x, y):
         assert live[-1]["type"] == "final", live[-1].get("message")
         assert live[-1]["result"]["review_status"] == "unreviewed"
         audit = [e["review"] for e in live if e["type"] == "mask_review"]
-        assert [x["status"] for x in audit] == ["checking", "checking", "corrected"], audit
+        assert [x["status"] for x in audit] == ["checking"] * 3 + ["corrected"], audit
+        assert audit[2]["roots"][0]["action"] == "add", "missing staged correction before retrace"
         attempts = [e["result"] for e in live if e["type"] == "attempt"]
         assert len(attempts) == 2 and "mask_view" not in attempts[0]
         view = attempts[1]["mask_view"]
@@ -263,9 +264,17 @@ def guards():
 
 
 if __name__ == "__main__":
+    import argparse
+    from unittest.mock import patch
+    import agent
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--offline", action="store_true")
+    args = parser.parse_args()
     events()
-    guards()
+    with tempfile.TemporaryDirectory() as root, patch.object(agent, "CASES", root):
+        guards()
     synthetic()
     paired()
     empty_reply()
-    sandbox_real()
+    if not args.offline:
+        sandbox_real()

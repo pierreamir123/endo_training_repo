@@ -54,7 +54,7 @@ Each of these is a reason to **search**, not proof. A suspicion with no line on 
 If chamber and canal are faint or absent, filters will still return lines. Require the line to be continuous, inside
 the root, and marked by more than one method before accepting it. "Canal not visible" is a valid, useful finding.
 
-## Say so in `submit_decision` when
+## Say so in your report when
 - buccal and lingual canals may be superimposed (suggest a second view shifted mesially or distally);
 - roots look fused or C-shaped, a canal divides in the middle or apical third, or there may be an extra root;
 - curvature is over 30 degrees or S-shaped, or the canal path is indistinct;

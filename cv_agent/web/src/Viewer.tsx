@@ -61,6 +61,7 @@ type Props = {
   opacity: number;
   onPick: (toothId: number, shift: boolean) => void;
   doctor: [number, number][][];   // the dentist's saved canals
+  pins?: import("./api").OutlineMark[];
   draft: [number, number][];      // the one being drawn
   drawing: boolean;               // true: a click adds a point instead of selecting a tooth
   onPoint: (p: [number, number]) => void;
@@ -102,7 +103,7 @@ function Paired({ id, p, fb }: { id: string; p: NonNullable<Canal["paired"]>; fb
   );
 }
 
-export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, segFile, showCanals, layer, opacity, onPick, doctor, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera }: Props) {
+export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, segFile, showCanals, layer, opacity, onPick, doctor, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const vpRef = useRef<Types.IStackViewport | null>(null);
   const imageId = useRef("");
@@ -362,6 +363,15 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
               <circle key={`${h.id}${i}`} cx={p[0]} cy={p[1]} r={fb * 0.3} className="handle" {...bind(h.id, i)} />
             )))}
             {closed && draft.length > 2 ? <polygon points={poly(draft)} className="doc draft" fillOpacity={0.15} /> : <polyline points={poly(draft)} className="doc draft" />}
+            {pins?.map((p, i) => {
+              const color = p.kind === "missing" ? "#55f4ca" : "#ff9b70";
+              return <g key={i} transform={`translate(${p.x},${p.y})`} pointerEvents="none">
+                <circle r={ui*.85} fill="none" stroke={color} strokeWidth={ui*.16} />
+                <circle r={ui*.16} fill={color} />
+                <circle cx={ui} cy={-ui} r={ui*.73} fill={color} />
+                <text x={ui} y={-ui*.68} textAnchor="middle" fill="#091520" fontWeight="bold" fontSize={ui*.89}>{i+1}</text>
+              </g>;
+            })}
             {draft.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={fb * 0.25} className="docpt" />)}
           </g>
         </svg>

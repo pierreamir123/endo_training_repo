@@ -24,7 +24,7 @@ def retry_loops(request, handler):
             if "<tool_call>" in str(m.content):  # malformed JSON, so the server returned the call as text
                 nudge = "Your last tool call was not valid JSON, so nothing ran. Send it again."
             elif not str(m.content).strip():  # free models sometimes answer with nothing, which would end the run
-                nudge = "Your last reply was empty. Call the next tool, or submit_decision if you are done."
+                nudge = "Your last reply was empty. Call the next tool, or give your report if you are done."
             elif m.response_metadata.get("finish_reason") == "length":
                 nudge = "Your last reply repeated itself and was cut off. Do not narrate: call the next tool."
             else:

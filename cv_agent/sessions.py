@@ -86,7 +86,42 @@ class Job:
         self.done = False
         self.lines = []
         self.info = {"mode": mode, "started": int(time.time() * 1000)}
-        self.deadline = time.monotonic() + LIMIT - 1
+        self.deadline = None if mode == "agent" else time.monotonic() + LIMIT - 1
+
+        self.answer_ready = threading.Event()
+        self.question = None
+        self.answer = None
+        self.answer_by = 0.0
+
+    def ask_outline(self):
+        """Interrupt only this run. Refreshing the SSE stream replays the pending question."""
+        with lock:
+            seconds = 30 if self.deadline is None else min(30, self.deadline - time.monotonic() - 120)
+            if seconds < 1 or self.stop.is_set():
+                return None
+            token = uuid.uuid4().hex
+            self.answer_ready.clear()
+            self.answer = None
+            self.question = token
+            self.answer_by = time.monotonic() + seconds
+        yield {"type":"outline_question", "run_id":self.folder.name, "token":token,
+               "expires":int((time.time()+seconds)*1000)}
+        while not self.stop.is_set() and time.monotonic() < self.answer_by:
+            if self.answer_ready.wait(0.1):
+                break
+        with lock:
+            self.question = None
+            reply = self.answer or {"marks":[], "choice":"stopped" if self.stop.is_set() else "timeout"}
+        yield {"type":"outline_answer", "run_id":self.folder.name, **reply}
+        return reply
+
+    def answer_outline(self, token, reply):
+        with lock:
+            if (not self.question or token != self.question or self.answer_ready.is_set()
+                    or self.done or self.stop.is_set() or time.monotonic() >= self.answer_by):
+                raise HTTPException(409, "The agent has already resumed.")
+            self.answer = reply
+            self.answer_ready.set()
 
     def start(self, produce):
         with lock:
@@ -115,9 +150,9 @@ class Job:
 
         threading.Thread(target=run, daemon=True).start()
         while True:
-            remaining = self.deadline - time.monotonic()
+            remaining = None if self.deadline is None else self.deadline - time.monotonic()
             try:
-                if remaining <= 0:
+                if remaining is not None and remaining <= 0:
                     raise queue.Empty
                 item = messages.get(timeout=remaining)
             except queue.Empty:

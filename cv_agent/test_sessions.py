@@ -35,6 +35,41 @@ class HistoryTest(unittest.TestCase):
         np.save(self.d / "mask.npy", teeth)
         self.assertEqual(self.client.post(self.url + "/select", json={"teeth": [1]}).status_code, 200)
 
+    def test_canvas_interrupt(self):
+        sessions.write(self.d / "meta.json", {"id":self.d.name, "mm_per_px":None, "width":40, "height":40})
+        waiting = threading.Event()
+        captured = []
+        def fake(folder, stop, ask_outline):
+            stream = ask_outline()
+            event = next(stream)
+            captured.append(event)
+            yield event
+            waiting.set()
+            reply = yield from stream
+            captured.append(reply)
+
+        with patch.object(agent, "run_case", fake):
+            server.run(self.d.name, server.Run(ask_outline=True))
+            self.assertTrue(waiting.wait(4))
+            question = captured[0]
+            url = "/api/replay/" + question["run_id"]
+            answer = {"choice":"marked", "token":question["token"], "marks":[{"x":11,"y":14,"kind":"missing"}]}
+            self.assertEqual(self.client.post(url+"/outline",json=answer | {"token":"old"}).status_code,409)
+            self.assertEqual(self.client.post(url+"/outline",json=answer | {"marks":[]}).status_code,422)
+            self.assertEqual(self.client.post(url+"/outline",json=answer).status_code,200)
+            self.assertEqual(self.client.post(url+"/outline",json=answer).status_code,409)
+            saved = events(self.client.get(url))
+            self.assertEqual([e["type"] for e in saved],["outline_question","outline_answer","final"])
+            self.assertEqual(captured[1]["marks"],answer["marks"])
+            self.assertEqual(events(self.client.get(url)),saved)
+
+    def test_canvas_timeout(self):
+        job = sessions.Job(self.d, "agent")
+        stream = job.ask_outline()
+        self.assertEqual(next(stream)["type"],"outline_question")
+        job.answer_by = 0
+        self.assertEqual(next(stream)["choice"],"timeout")
+
     def test_reconnect(self):
         waiting = threading.Event()
 

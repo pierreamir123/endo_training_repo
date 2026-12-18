@@ -1,6 +1,6 @@
 ---
 name: trace-edit
-description: How to correct a canal trace with the review tools (look, evidence, accept_candidate, move_point, extend_trace, trim_trace, set_trace, delete_trace, edit_mask). Read before the first edit.
+description: How to correct a canal trace with the review tools (look, evidence, accept_candidate, move_point, extend_trace, trim_trace, set_trace, delete_trace). Read before the first edit.
 ---
 
 # trace-edit
@@ -16,7 +16,7 @@ Pick the smallest tool that fixes the problem; code refuses anything the image d
 | Trace runs past the apex or into bone | `trim_trace` (px to cut) |
 | Trace follows the wrong line or is missing | `set_trace`: 4-8 waypoints on ONE canal, close together |
 | Trace sits on the root wall or copies another | `delete_trace` (only your own lines or provable mistakes) |
-| Tooth outline is wrong | `edit_mask` then `retrace` (tight polygon, under 10%) |
+| Tooth outline is wrong | The host checked the outline before you started: say so in your report for the dentist |
 
 ## Rules
 - Read coordinates from the grid on `look`, not from memory. Zoom with `box=[x0,y0,x1,y1]` before editing a small root.
@@ -25,5 +25,5 @@ Pick the smallest tool that fixes the problem; code refuses anything the image d
 - After an edit, `look` again before the next one on that canal. One edit per problem.
 - Calls in one reply run in parallel: look at several roots at once (4 at most), edit different canals together, never
   send two edits to the same canal in one reply.
-- Anything you cannot fix: leave the tracer's trace and say so in `submit_decision` for the dentist.
+- Anything you cannot fix: leave the tracer's trace and say so in your report for the dentist.
 - Budget: 36 tool calls per run, refused edits included. Plan one look per root (together), fix, look again, then submit; the answers tell you how many are left.

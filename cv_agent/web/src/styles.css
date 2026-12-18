@@ -462,3 +462,23 @@ header .history { max-width: 185px; padding: 6px; border: 1px solid var(--line);
 .maskcompare button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
 .maskcompare span { color: #2ae8a6; }
 .maskcompare span:last-child { color: #ff7480; }
+
+/* A non-modal review dock keeps the film available for pan, zoom and marking. */
+.askoption { grid-column:1/-1; display:flex; gap:7px; align-items:center; font-size:12px; cursor:pointer; }
+.askoption input { accent-color:var(--accent); margin:0; }
+.askmask { flex:none; padding:12px 16px; background:#111c25; border-top:1px solid #39818c;
+  box-shadow:0 -4px 20px #0004; z-index:3; max-height:42vh; overflow:auto; }
+.asktop,.asktools,.askfoot { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.asktop strong { font-size:15px; color:#f0f8fc; }
+.asktop span { margin-left:auto; font:12px var(--mono); color:#83e1ed; }
+.asktime { height:3px; border-radius:4px; margin:10px 0; background:#263945; overflow:hidden; }
+.asktime i { display:block; height:100%; background:var(--accent); transition:width 1s linear; }
+.askmask button { cursor:pointer; font-size:12px; min-height:32px; white-space:nowrap; border-radius:7px; padding:5px 11px; }
+.askmask button:not(.primary) { background:#10161d; border:1px solid #354856; color:#c6d6e0; }
+.askmask button:disabled { opacity:.5; cursor:default; }
+.asktools button[aria-pressed=true] { color:#55f4ca; border-color:currentColor; background:#12302f; }
+.asktools button:nth-child(2)[aria-pressed=true] { color:#ff9b70; background:#38231f; }
+.asktools button:nth-child(4) { margin-left:auto; }
+.askfoot { margin-top:10px; }
+.askfoot span { color:#b5c7d5; font-size:12px; flex:1 1 190px; }
+.askmask button:focus-visible { outline:2px solid white; outline-offset:2px; }

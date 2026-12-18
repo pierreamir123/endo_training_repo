@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import functools
+import threading
 import time
 from pathlib import Path
 from typing import Literal
@@ -31,7 +32,7 @@ import pydicom
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StrictInt
 from pydicom.dataset import Dataset, FileMetaDataset
 from pydicom.pixels import apply_modality_lut, apply_voi_lut
 from pydicom.uid import ExplicitVRLittleEndian, SecondaryCaptureImageStorage, generate_uid
@@ -50,6 +51,7 @@ canal_trace = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(canal_trace)
 PAL = agent.mask_review.PALETTE
 MAX_UPLOAD = 30 * 1024 * 1024
+_gpu = threading.Lock()  # one PRNet at a time: segment.py reseeds the global RNG per inference, and the GPU has 6 GB
 app = FastAPI(title="Endo CV agent")
 
 
@@ -130,8 +132,9 @@ def _write_dicom(pixels, spacing, path):
 
 
 @app.post("/api/cases")
-async def create_case(file: UploadFile = File(...)):
-    data = await file.read()
+def create_case(file: UploadFile = File(...)):
+    # plain def: FastAPI runs it in its threadpool, so segmentation does not freeze running SSE streams
+    data = file.file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "file over 30 MB")
     cid = uuid.uuid4().hex[:10]
@@ -164,7 +167,8 @@ async def create_case(file: UploadFile = File(...)):
         gray8 = ((px - px.min()) / max(float(px.max() - px.min()), 1e-6) * 255).astype(np.uint8)
         cv2.imwrite(os.path.join(d, "image.png"), gray8)
         _write_dicom(px.round().astype(np.uint16), spacing, os.path.join(d, "image.dcm"))
-        model_mask, probs = segment_probs(os.path.join(d, "image.png"))
+        with _gpu:
+            model_mask, probs = segment_probs(os.path.join(d, "image.png"))
         mask, refine_stats = refine(gray8, probs)  # GMM fusion beside the model (see refine.py); analysis uses it
         np.save(os.path.join(d, "mask.npy"), mask)
         np.save(os.path.join(d, "mask_model.npy"), model_mask)
@@ -363,7 +367,34 @@ def snap_trace(cid: str, body: Snap):
     return {"path": path[np.linspace(0, len(path) - 1, min(61, len(path)), dtype=int)].round(1).tolist()}
 
 
+class OutlineMark(BaseModel):
+    x: StrictInt
+    y: StrictInt
+    kind: Literal["missing", "excess"]
+
+
+class OutlineAnswer(BaseModel):
+    token: str
+    choice: Literal["marked", "clear", "skip"]
+    marks: list[OutlineMark] = Field(default_factory=list, max_length=12)
+
+
+@app.post("/api/replay/{run_id}/outline")
+def answer_outline(run_id: str, body: OutlineAnswer):
+    with sessions.lock:
+        job = sessions.jobs.get(run_id.split("-")[0])
+        if not job or job.folder.name != run_id:
+            raise HTTPException(409, "This review is no longer active.")
+        meta = sessions.read(job.folder / "meta.json")
+        if bool(body.marks) != (body.choice == "marked") or any(
+                not (0 <= m.x < meta["width"] and 0 <= m.y < meta["height"]) for m in body.marks):
+            raise HTTPException(422, "Select an area inside the X-ray.")
+        job.answer_outline(body.token, body.model_dump(exclude={"token"}))
+        return {"accepted": True}
+
+
 class Run(BaseModel):
+    ask_outline: bool = False
     mode: Literal["quick", "agent"] = "agent"
     fdi: int | None = None
     projection: str = "straight"
@@ -447,11 +478,13 @@ def run(cid: str, body: Run):
         if body.mode == "quick":
             yield from agent.quick_case(str(folder))
         else:
-            yield from agent.run_case(str(folder), stop=stop.is_set)
+            options = {"ask_outline": job.ask_outline} if body.ask_outline else {}
+            yield from agent.run_case(str(folder), stop=stop.is_set, **options)
         yield final_event(folder, stop.is_set())
 
     job = sessions.Job(folder, body.mode)
-    job.deadline = started + sessions.LIMIT - 1
+    if body.mode == "quick":
+        job.deadline = started + sessions.LIMIT - 1
     job.start(produce)
     return sessions.stream(folder, job)
 
@@ -502,7 +535,7 @@ def status():
     """what is up right now (nothing here calls the model, so it costs nothing)."""
     load_env()
     llm = os.environ.get("REVIEW_MODEL") or ("modal-api" if os.environ.get("MODAL_API_URL") else "")
-    return {"analysis_limit_seconds": sessions.LIMIT, "docker": _quiet("docker", "version", "--format", "{{.Server.Version}}") is not None, "llm": llm,
+    return {"analysis_limit_seconds": None, "docker": _quiet("docker", "version", "--format", "{{.Server.Version}}") is not None, "llm": llm,
             "gemini": bool(os.environ.get("GEMINI_API_KEY"))}
 
 

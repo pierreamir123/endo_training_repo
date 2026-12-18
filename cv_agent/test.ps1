@@ -1,8 +1,15 @@
-# Self-checks, no AI model. The last one needs Docker Desktop.
-#   .\cv_agent\test.ps1
+# Run all checks by default. Use -Offline to skip Docker and the local test image.
+param([switch]$Offline)
 $ErrorActionPreference = "Stop"
-$py = "C:\Users\pierre bassily\miniconda3\envs\endo\python.exe"
-foreach ($t in "classify.py", "review.py", "test_sessions.py", "test_budget.py", "test_mask_review.py", "test_agent.py") {
-    & $py "$PSScriptRoot\$t"
+$py = Join-Path $HOME "miniconda3/envs/endo/python.exe"
+if (!(Test-Path $py)) { $py = "python" }
+& $py -m unittest discover -s $PSScriptRoot -p "test_*.py"
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+foreach ($t in "classify.py", "review.py", "test_agent.py") {
+    $options = @()
+    if ($Offline -and $t -eq "test_agent.py") { $options = @("--offline") }
+    & $py "$PSScriptRoot/$t" @options
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
+& node --test "$PSScriptRoot/web/replay.test.mjs"
+exit $LASTEXITCODE

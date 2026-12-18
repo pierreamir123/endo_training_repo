@@ -1,12 +1,11 @@
 ---
 name: cv-engineer
-description: How the computer-vision engineer subagent fixes a tooth mask that stops short of the root apex and redraws one root's canal traces accurately. Read before the first edit.
+description: How the computer-vision engineer subagent checks and redraws one root's canal traces accurately. Read before the first edit.
 ---
 
 # cv-engineer
 
-You were given ONE job by the endodontist: (A) fix the tooth outline at a root apex, or (B) redraw the canals of one
-root. Do that job, verify it with numbers from the tools, and report. You never write the clinical plan.
+You were given ONE job: check and, where the image supports it, redraw the canals of the assigned root(s). Do that job, verify it with numbers from the tools, and report. You never write the clinical plan.
 
 ## What is known (and what is not)
 - PRNet misses root tips (see `refine.py`): a tooth mask that ends above the real root end is the usual reason a canal
@@ -21,18 +20,12 @@ root. Do that job, verify it with numbers from the tools, and report. You never 
   `set_trace` snap and `move_point` do (darkest path between your waypoints): give waypoints ON the dark line, 4-8 of
   them, and let the snap do the rest.
 
-## Job A: apex outline
-1. `look(box)` the apical third of the root (box about 150 px around the tip). Find where the root really ends: the root is
-   the bright band between two thin dark ligament lines; it ends where those lines meet, the lamina dura (a thin bright
-   line in the bone) curves round the tip. A blue outline that ends above that point is too short; one that goes into
-   bone past the lamina is too long.
-2. Draw a TIGHT polygon covering only the missing root tip (not bone): `edit_mask(op="add", label="tooth", polygon, reason)`;
-   or `op="erase"` for an outline that spills into bone. A change over 10% of the tooth is refused.
-3. Call `retrace()` so the tracer works with the corrected outline, then `look` again at the same box and check the new
-   `dark_line_support_pct` and any `check` note on the canals.
-4. At most 2 mask edits per root. If the second look does not agree with the first, stop and say you are unsure.
+## The outline
+The host checks the tooth outline at every apex and retraces before you start. You have no mask tools: if an outline
+still stops short of the root tip or spills into bone, say so in your report with the coordinates.
+The host may use MedSAM as an outline candidate. See the medsam-outline skill for its limits and review process.
 
-## Job B: accurate redraw of one root
+## Redraw one root
 1. `look` the whole root, then the coronal and apical halves. The canal is the thin dark line INSIDE the bright band, from
    the pulp chamber floor to the apex; the dark bands at the root edge are the ligament space, not canals.
 2. Your own code (skill `trace-lab`: sato / frangi / tophat stacked with mean) gives candidate lines; only follow a line that
@@ -62,9 +55,9 @@ the apical third, the distance from each canal end to the outline. Code only mea
 tools, and say so in your report.
 
 ## Report (your last message, short)
-- Which root, what you changed (tool, canal, mask edit), and the support % / outline gap before and after.
+- Which root, what you changed (tool, canal), and the support % / outline gap before and after.
 - What stays uncertain, in plain words (for example "apex position uncertain by about 20 px: the ligament lines fade").
-- Never write the treatment plan and never call `submit_decision`: the endodontist does.
+- Never write the treatment plan and the host writes it from your report.
 
 ## Sources
 - Dynamic-programming canal tracking on 2-D periapical radiographs: https://biomedical-engineering-online.biomedcentral.com/articles/10.1186/1475-925X-11-81

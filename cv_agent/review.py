@@ -294,8 +294,8 @@ class Reviewer:
         if self.mask_open and key[0] in ("set", "acc", "del", "move", "ext", "trim"):
             return self.PHASE0
         if self.fails >= self.MAX_FAILS:
-            return (f"Rejected: {self.fails} edits in a row were refused, so editing is closed. Do not edit again: call "
-                    "submit_decision now and list what you could not fix, so the dentist can.")
+            return (f"Rejected: {self.fails} edits in a row were refused, so editing is closed. Do not edit again: finish with "
+                    "your report and list what you could not fix, so the dentist can.")
         if key in self.tried:
             self.fails += 1
             return ("Rejected: you already sent exactly this and it was refused. Sending it again changes nothing. Change "
@@ -546,7 +546,7 @@ class Reviewer:
         cv2.fillPoly(area, [np.asarray(polygon, np.int32)], 1)
         a = area.astype(bool)
         if label == "tooth":
-            hit = (a & ~self.tooth & np.isin(self.mask, (0, 2))) if op == "add" else (a & self.tooth & np.isin(self.mask, (1, 7)))
+            hit = (a & ~self.tooth & np.isin(self.mask, (0, 2))) if op == "add" else (a & self.tooth & (self.mask == 1))
             if op == "add" and not np.any(cv2.dilate(self.tooth.astype(np.uint8), np.ones((3, 3), np.uint8)) & hit):
                 return "Rejected: the added region must touch the selected tooth."
         else:
@@ -644,7 +644,7 @@ class Reviewer:
             return "Rejected: the re-run lost a canal, so the previous traces are kept."
         if self.staging:
             if len(new["roots"]) != len(self.result["roots"]):
-                return "Rejected: root count changed. Confirm the outline manually."
+                return "Rejected: root count changed. Previous mask retained."
             for root in self.result["roots"]:
                 if sum(c["root"] == root["root"] for c in new["canals"]) < len(root["canals"]):
                     return "Rejected: the re-run lost a canal on a root."
@@ -818,15 +818,16 @@ class Reviewer:
                 with count:
                     me.calls += 1
                     n = me.calls
-                if n > me.BUDGET:
-                    return [{"type": "text", "text": f"Rejected: the {me.BUDGET}-call budget is used up. Call submit_decision now: "
+                flexible = getattr(getattr(me, "budget", None), "open_ended", False)
+                if not flexible and n > me.BUDGET:
+                    return [{"type": "text", "text": f"Rejected: the {me.BUDGET}-call budget is used up. Finish with your report now: "
                              "the canals you stand behind, what you changed, what is unsure."}]
                 out = fn(*a, **k)
                 if me.notes:  # old pictures leave the model's history, its notes must not
                     out = list(out) + [{"type": "text", "text": "Your notes so far:\n" + "\n".join(f"{i + 1}. {t}" for i, t in enumerate(me.notes[-15:]))}]
                 left = me.BUDGET - n
-                if left <= 4:
-                    out = list(out) + [{"type": "text", "text": f"[Budget: {left} tool call(s) left. Settle what is open, then call submit_decision.]"}]
+                if not flexible and left <= 4:
+                    out = list(out) + [{"type": "text", "text": f"[Budget: {left} tool call(s) left. Settle what is open, then finish with your report.]"}]
                 return out
             return run
 

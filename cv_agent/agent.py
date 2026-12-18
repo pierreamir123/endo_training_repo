@@ -24,15 +24,16 @@ from llm import chat_model, claude_model, nvidia_model, openrouter_model
 from classify import MODEL, classify, compare
 from plan import facts
 from review import Reviewer
-from run_budget import Budget, TimedReview, background, write_plan, EXPLORE, valid_report
+from run_budget import Budget, TimedReview, background, write_plan, EXPLORE
+from review_checks import findings, plan_blocker
 from sandbox import DockerSandbox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILLS, MEMORY, CASES = (os.path.join(HERE, d) for d in ("skills", "memory", "cases"))
 
 SYSTEM = """You are an endodontist preparing a root canal treatment for ONE tooth (premolar or molar) from its
-periapical X-ray. Two jobs, in this order: (1) trace every canal of the tooth as accurately as the film allows, (2) write
-the operation plan for the dentist who will treat it. A measuring tool (the tracer) has drawn a first draft of the
+periapical X-ray. Your job: trace every canal of the tooth as accurately as the film allows and record the evidence.
+The host then writes the operation plan from your traces, notes and the engineers' reports. A measuring tool (the tracer) has drawn a first draft of the
 canals; it is often wrong. YOU decide the final traces: edit the draft until it matches what the image shows. The
 message also carries "Measured facts for the plan" computed by code (existing fillings, crown, root filling, periapical
 radiolucency, orifice positions, lengths, curvature): use those numbers, never invent measurements.
@@ -45,8 +46,8 @@ The outline was checked separately before you received these current images. A c
 has already been retraced. Review canal geometry only. The host dispatches the engineering jobs first.
 
 YOUR MAIN GOAL is to find HIDDEN canals: ones that are faint or invisible on the plain X-ray. The second picture
-of the first message shows the processing images. There are no preset processing tools: to enhance the image, WRITE
-and run your own code (see below). ONE call runs ALL the filters on a box and shows where they agree:
+of the first message shows the processing images. To enhance the image further, run code in the sandbox. ONE call
+runs ALL the filters on a box and shows where they agree:
 import sys; sys.path.insert(0, "/skills/cv-engineer"); import cvout; cvout.insights([x0, y0, x1, y1])  (cvout.filters() gives every map). A thin line that several methods mark inside a root, apart from the canals already
 traced and from the root wall, is a hidden-canal suspect even when the plain X-ray barely shows it: check it with your own
 code on that root, then accept_candidate or set_trace it. Record your assessment of each R candidate in note() with the reason.
@@ -57,10 +58,9 @@ candidate covers the whole canal, else set_trace the same id with waypoints from
 
 A canal marked possible_two_canals has a double-width dark band: it may be two canals pressed together. Read
 /skills/two-canals/SKILL.md, call check_two_canals(id), look at the picture, then judge_two_canals(id, verdict, reason).
-Do this immediately after the outline check. Every marked canal needs a verdict. Do not draw the pair yourself.
+Do this first. Every marked canal needs a verdict. Do not draw the pair yourself.
 
-Settle all paired flags using check_two_canals then judge_two_canals. Never repeat the engineering
-jobs or their measurements. The host writes the plan after checking your evidence.
+Never repeat the engineering jobs or their measurements.
 
 Tool-call rules: pass only the parameters the tool lists, with valid JSON values (box = four integers, points = a list
 of [x, y] pairs in full-image pixels). If a call is refused, read the reason and change the call; never send the same
@@ -70,7 +70,7 @@ Tool calls in ONE reply run in parallel: send independent ones together (the loo
 different canals). Never put two edits to the same canal, or an edit and a call that needs its result, in one reply.
 
 Use the preloaded views first. Keep the evidence for the final reviewer in concise notes.
-Read the relevant skills when needed. Report evidence, edits and remaining uncertainty.
+Read the relevant skills when needed. Finish with a report: evidence, edits and remaining uncertainty.
 Apply the dentist's case-independent lessons from /memories/AGENTS.md."""
 
 PLAN_REQUIREMENTS = """   - Access: where to cut and how to shape it (from the orifice positions and distances in the facts), and what to pass
@@ -87,7 +87,7 @@ PLAN_REQUIREMENTS = """   - Access: where to cut and how to shape it (from the o
    Then stop.
 """
 
-PLAN = ["Phase 0: fix the tooth outline at every apex", "Trace every canal and fix wrong, short or missed traces", "Write the operation plan and submit it"]
+PLAN = ["Check the tooth outline at every apex", "Trace every canal and fix wrong, short or missed traces", "Write the operation plan"]
 
 
 class ReadOnlyBackend(FilesystemBackend):
@@ -117,7 +117,8 @@ You have four turns. First call look(box) and evidence(box) together on the supp
 Use the supplied measurements, pictures and flags. Do not list files or read scripts. If necessary, use a single
 execute command to measure something not already supplied. Python has numpy and cv2, /case/image.png is grayscale.
 Correct only clearly supported deviations with the edit tools. Do not force an edit. Return a concise report
-with the root number, evidence, what you changed, and uncertainty. Do not submit a treatment plan."""
+with one line per canal, starting with its C number. Include kept, changed or uncertain and specific
+image evidence (support, outline, gap or contrast) on that same line. Do not submit a treatment plan."""
 
 
 HOST_TOOLS = {"edit_mask", "mask_ok", "extend_root", "retrace", "filter_stack"}
@@ -149,14 +150,15 @@ def build_agent(sandbox, tools=(), public=False, review=None):
     timed = [TimedReview(review)] if review and hasattr(review, "budget") else []
     if timed:
         review.planner = model
+    flexible = timed and review.budget.open_ended
     cv = {"name": "cv-engineer", "description": "Review assigned roots using the supplied CV measurements and correct supported canal errors.",
           "system_prompt": CV_ENGINEER,
-          "middleware": [TimedReview(review, engineer=True), ModelCallLimitMiddleware(run_limit=5, exit_behavior="end")] if timed else [], "tools": [t for t in tools if t.name in CV_TOOLS], "skills": ["/skills/"]}
+          "middleware": [TimedReview(review, engineer=True), *([] if flexible else [ModelCallLimitMiddleware(run_limit=5, exit_behavior="end")])] if timed else [], "tools": [t for t in tools if t.name in CV_TOOLS], "skills": ["/skills/"]}
     return create_deep_agent(model=model, system_prompt=SYSTEM, backend=backend, tools=list(tools),
                              subagents=[cv],
                              memory=["/memories/AGENTS.md"], skills=["/skills/"],
                              middleware=[TodoListMiddleware(), *weak_model_fixes, *([Delegation(review)] if review else []),
-                                         *timed, ModelCallLimitMiddleware(run_limit=9, exit_behavior="end")])
+                                         *timed, *([] if flexible else [ModelCallLimitMiddleware(run_limit=9, exit_behavior="end")])])
 
 
 def new_case(image_path, mask, roi):
@@ -232,6 +234,65 @@ def _download_case(sb, d, names=None):
                 open(os.path.join(d, f), "wb").write(r.content)
 
 
+def provisional_review(review):
+    """Continue on the original trace with no edit tools or decision submission."""
+    from langchain_core.messages import HumanMessage
+    from run_budget import background
+
+    budget = review.budget
+    audit = review.result["mask_review"]
+    labels = ["Evaluate root outlines automatically", "Inspect existing canal traces",
+              "Summarize provisional findings"]
+    def progress(index):
+        return {"type": "todos", "todos": [{"content": label, "status": "completed" if i < index
+                else "in_progress" if i == index else "pending"} for i, label in enumerate(labels)]}
+
+    yield progress(1)
+    yield {"type": "call", "id": "inspect-original", "tool": "inspect_original", "box": None}
+    tips = {r["root"]: r["tip"] for r in audit["roots"] if r.get("tip")}
+    lines = ["Outline partly unresolved. Provisional measurements.", audit["message"]]
+    for canal in review.result["canals"]:
+        root = canal["root"]
+        points = canal.get("centreline", [])
+        detail = "endpoint unavailable"
+        if len(points):
+            point = points[-1]
+            detail = f"endpoint {tuple(point)}"
+            if root in tips:
+                gap = np.linalg.norm(np.asarray(point) - tips[root])
+                detail += f", {gap:.1f} px from the unverified root tip estimate"
+        lines.append(f"- Root {root}, {canal['id']}: {detail}. Provisional path and endpoint.")
+    if not review.result["canals"]:
+        lines.append("No canal paths could be established.")
+    if not budget.stop() and budget.left(EXPLORE) > 5:
+        try:
+            content = review._seen("Inspect these provisional traces on the current segmentation. "
+                "Give short observations by canal ID about continuity, duplicates and unclear regions. "
+                "No treatment advice, approval, edits or inferred lengths. " + review.summary())
+            for root, box in list(mask_review.root_boxes(review).items())[:4]:
+                content += review._seen(f"Root {root}", box)
+            message = HumanMessage(content=content)
+            end = EXPLORE if budget.open_ended else EXPLORE - max(0, budget.left(EXPLORE) - 32)
+            reply = budget.wait(background(lambda: review.planner.invoke([message])), end)
+            if reply.text.strip():
+                lines.extend(["Provisional image observations", reply.text.strip()[:3000]])
+            else:
+                lines.append("No image observations returned.")
+        except Exception as error:
+            lines.append(f"Image observations unavailable ({type(error).__name__}). Measurements only.")
+    if budget.stop():
+        return
+    yield {"type": "result", "id": "inspect-original", "status": "ok", "text": "\n".join(lines),
+           "calls": review.calls, "budget": review.BUDGET, "edit": None}
+    yield progress(2)
+    lines.extend(["Automatic review finished with unresolved image evidence.",
+                  "Operation plan pending outline verification."])
+    review.result["verification_notes"] = "\n".join(lines)
+    yield {"type": "step", "kind": "output", "title": "Verification checklist", "lang": "",
+           "body": review.result["verification_notes"]}
+    yield progress(3)
+
+
 def _stamp_decision(d, changes):
     """Put what is actually in result.json, and every edit the AI made, above the model's own words."""
     rp, dp = os.path.join(d, "result.json"), os.path.join(d, "decision.md")
@@ -239,6 +300,8 @@ def _stamp_decision(d, changes):
         return
     r = json.load(open(rp))
     lines = ["# Canal tracing and operation plan (AI endodontist, not validated)", ""]
+    if r.get("verification_notes"):
+        lines[0] = "# Provisional canal traces and verification checklist"
     for x in r.get("roots", []):
         lines.append(f"- Root {x['root']} ({x.get('name')}): Vertucci {x.get('vertucci_type') or '-'}, "
                      f"configuration {x.get('configuration')}, canals {', '.join(x.get('canals', [])) or 'none'}")
@@ -251,16 +314,16 @@ def _stamp_decision(d, changes):
                                           + "\n\n# Endodontist's notes and operation plan\n\n" + agent_text)
 
 
-def run_case(d, stop=None):
+def run_case(d, stop=None, ask_outline=None):
     """Standard trace first, then the agent reviews and edits it. Yields events (dicts) for every action, live:
       {"type": "todos", "todos": [...]}                       the agent's plan, whenever it changes
       {"type": "step", "kind": say|write|edit|run|output|read|tool, "title", "body", "lang"}
       {"type": "attempt", "n": k, "result": {...}}            attempt 1 = standard run, later ones = AI edits
       {"type": "images" / "layers", "attempt": k, ...}        its image tabs and its X-ray overlays
     Outputs land in d (result.json, result_standard.json, decision.md, mask_ai.npy, transcript.jsonl)."""
-    budget = Budget(stop)
+    budget = Budget(stop, open_ended=True)
     classification = background(lambda: classify(d))
-    sb = DockerSandbox(deadline=budget.start + EXPLORE)
+    sb = DockerSandbox()
     log = open(os.path.join(d, "transcript.jsonl"), "a", encoding="utf-8")
     try:
         _upload_case(sb, d)
@@ -284,8 +347,10 @@ def run_case(d, stop=None):
         if stop and stop():
             return
         review.budget = budget
+        review.code_refinement = True
+        review.ask_outline = ask_outline
         try:
-            found, why = budget.wait(classification, 22)
+            found, why = budget.wait(classification, 22, timeout=22)
         except TimeoutError:
             found, why = None, "optional classification exceeded its time slot"
         except Exception as exc:
@@ -307,7 +372,7 @@ def run_case(d, stop=None):
         review.need_delegate = review.mask_open = True
         tools = {tool.name: tool for tool in review.tools()}
         submit = tools.pop("submit_decision")
-        reports = []
+        reports = {}
         review.planner = None
         seen, n, shown, unclaimed = {}, 1, todos, []
         edit_cursor = snapshot_cursor = 0
@@ -332,73 +397,69 @@ def run_case(d, stop=None):
             agent = build_agent(sb, [t for t in tools.values() if t.name not in HOST_TOOLS], public, review)
             if review.planner is not None:
                 yield from mask_review.run(review, review.planner)
-                if review.mask_open:
-                    raise ValueError("The original segmentation is retained. Check the outline in the Doctor tab.")
                 if review.revision:
                     n += 1
                     yield {"type": "attempt", "n": n, "result": copy.deepcopy(review.result)}
                     media = list(_attempt_media(sb, d, n, review.result))
                     yield from media
+                if review.mask_open and not budget.stop():
+                    yield from provisional_review(review)
+            if review.planner is None or not review.mask_open:
                 shown = [dict(x, status=("completed", "in_progress", "pending")[i]) for i, x in enumerate(todos)]
                 yield {"type": "todos", "todos": shown}
-            review.track_attempts(n)
-            first = review._seen("Review current traces after segmentation. " + review.summary() +
-                                 ". Candidates: " + (", ".join(review.candidates()) or "none") + claim)
-            sheet = review.evidence_picture()
-            if sheet:
-                first.append({"type": "image", "base64": sheet, "mime_type": "image/jpeg"})
-            # subgraphs=True: the steps of a subagent (several may run in parallel) arrive live, under their own namespace
-            for ns, state in agent.stream({"messages": [{"role": "user", "content": first}]},
-                                          stream_mode="values", subgraphs=True, config={"recursion_limit": 400}):
-                if stop and stop():  # the dentist pressed Stop: keep what was done so far
-                    yield {"type": "step", "kind": "output", "title": "warning", "lang": "",
-                           "body": "Stopped by the dentist. The traces so far are kept; there is no final decision."}
-                    break
-                who = "cv-engineer" if ns else None
-                if not review.mask_open and not review.pending_mask and shown[0]["status"] != "completed":
-                    shown = [dict(x, status=("completed", "in_progress", "pending")[i]) for i, x in enumerate(todos)]
-                    yield {"type": "todos", "todos": shown}
-                msgs = state.get("messages", [])
-                for m in msgs[seen.get(ns, 0):]:
-                    log.write(json.dumps({"type": m.type, "content": str(m.content),
-                                          "tool_calls": getattr(m, "tool_calls", None)}, default=str) + "\n")
-                    if m.type == "tool" and m.name == "task":
-                        if getattr(m, "status", "success") == "success" and valid_report(str(m.content), review.result["canals"]):
-                            reports.append(str(m.content)[:1200])
-                        else:
-                            yield {"type": "step", "kind": "output", "title": "warning", "lang": "",
-                                   "body": "Engineering job returned no usable canal findings. It does not count as a completed check."}
-                    yield from describe(m)
+                review.track_attempts(n)
+                first = review._seen("Review current traces after segmentation. " + review.summary() +
+                                     ". Candidates: " + (", ".join(review.candidates()) or "none") + claim)
+                sheet = review.evidence_picture()
+                if sheet:
+                    first.append({"type": "image", "base64": sheet, "mime_type": "image/jpeg"})
+                # subgraphs=True: the steps of a subagent (several may run in parallel) arrive live, under their own namespace
+                for ns, state in agent.stream({"messages": [{"role": "user", "content": first}]},
+                                              stream_mode="values", subgraphs=True, config={"recursion_limit": 400}):
+                    if stop and stop():  # the dentist pressed Stop: keep what was done so far
+                        yield {"type": "step", "kind": "output", "title": "warning", "lang": "",
+                               "body": "Stopped by the dentist. The traces so far are kept; there is no final decision."}
+                        break
+                    who = "cv-engineer" if ns else None
+                    if not review.mask_open and not review.pending_mask and shown[0]["status"] != "completed":
+                        shown = [dict(x, status=("completed", "in_progress", "pending")[i]) for i, x in enumerate(todos)]
+                        yield {"type": "todos", "todos": shown}
+                    msgs = state.get("messages", [])
+                    for m in msgs[seen.get(ns, 0):]:
+                        log.write(json.dumps({"type": m.type, "content": str(m.content),
+                                              "tool_calls": getattr(m, "tool_calls", None)}, default=str) + "\n")
+                        if not ns and m.type == "tool" and m.name == "task":
+                            if getattr(m, "status", "success") == "success" and findings(m.text, review.result["canals"]):
+                                reports[m.tool_call_id] = m.text
+                            else:
+                                yield {"type": "step", "kind": "output", "title": "warning", "lang": "",
+                                       "body": "No usable findings. Retry with one line per canal including ID, verdict and image evidence."}
+                        yield from describe(m)
+                        yield from updates()
+                        yield from ({**e, "agent": who} if who else e for e in activity(m, review, unclaimed))
+                        if m.type == "tool" and m.name == "execute":  # pictures the code wrote to /case/maps show at once
+                            ev = _download_maps(sb, d, n, copy.deepcopy(review.result))
+                            if ev:
+                                media = [item for item in media if item["type"] != "images"] + [ev]
+                                yield ev
+                        for e in review.shown:  # a filter stack the model ran: the UI overlays it on the X-ray and shows the sheet
+                            yield {"type": "stack", **e}
+                        review.shown.clear()
+                    seen[ns] = len(msgs)
                     yield from updates()
-                    yield from ({**e, "agent": who} if who else e for e in activity(m, review, unclaimed))
-                    if m.type == "tool" and m.name == "execute":  # pictures the code wrote to /case/maps show at once
-                        ev = _download_maps(sb, d, n, copy.deepcopy(review.result))
-                        if ev:
-                            media = [item for item in media if item["type"] != "images"] + [ev]
-                            yield ev
-                    for e in review.shown:  # a filter stack the model ran: the UI overlays it on the X-ray and shows the sheet
-                        yield {"type": "stack", **e}
-                    review.shown.clear()
-                seen[ns] = len(msgs)
-                yield from updates()
-                if not budget.left(EXPLORE) or (reports and not review.mask_open and not review.pending_mask and
-                                                len(reports) >= min(2, len(review.result["roots"])) and
-                                                not any(c.get("paired") and not c["paired"].get("verdict")
-                                                        for c in review.result["canals"])):
-                    break
+                    if not budget.left(EXPLORE) or not plan_blocker(review, reports):
+                        break
         except Exception as e:  # loop, full context, model server error: keep what was done, don't lose the run
             yield {"type": "step", "kind": "output", "title": "warning", "lang": "",
                    "body": f"The agent stopped early ({type(e).__name__}: {str(e)[:300]}). Its edits so far are kept."}
         yield from updates()
         outcome = "No decision submitted."
         if review.mask_open and review.result.get("mask_review"):
-            outcome = review.result["mask_review"].get("message", "Outline needs manual verification.")
+            outcome = review.result["mask_review"].get("message", "Automatic outline verification incomplete.")
         elif not budget.stop() and review.planner is not None:
-            ready = (not review.mask_open and not review.pending_mask and bool(review.result["canals"])
-                     and min(len(reports), review.delegated) >= min(2, len(review.result["roots"]))
-                     and all(not c.get("paired") or c["paired"].get("verdict") for c in review.result["canals"]))
+            ready = not plan_blocker(review, reports)
             yield {"type": "todos", "todos": [dict(x, status="completed" if ready and i < 2 else
-                   "in_progress" if i == 2 else "pending") for i, x in enumerate(todos)]}
+                   "in_progress" if ready and i == 2 else "pending") for i, x in enumerate(todos)]}
             yield {"type": "call", "tool": "submit_decision", "id": "final-plan", "box": None,
                    "canal_id": None, "points": None, "at": None, "reason": None}
             try:
@@ -411,6 +472,9 @@ def run_case(d, stop=None):
         if review.decision:
             yield {"type": "todos", "todos": [{"content": c, "status": "completed"} for c in PLAN]}  # the plan is done when the decision is in
             open(os.path.join(d, "decision.md"), "w", encoding="utf-8").write(review.decision)
+        elif review.result.get("verification_notes"):
+            with open(os.path.join(d, "decision.md"), "w", encoding="utf-8") as f:
+                f.write("Verification checklist only. No approved operation plan.\n" + review.result["verification_notes"])
         else:
             yield {"type": "step", "kind": "output", "title": "Incomplete review", "lang": "",
                    "body": outcome}
@@ -518,7 +582,9 @@ def activity(m, review, edits):
         if e:
             edits.remove(e)
         bad = e["status"] == "rejected" if e else text.startswith(("Rejected", "Not recorded", "Error"))
-        if m.name == "task" and not valid_report(text, review.result["canals"]):
+        if m.name == "task":
+            text = m.text
+        if m.name == "task" and (m.status != "success" or not findings(text, review.result["canals"])):
             bad = True
             text = "Incomplete engineering report. " + text
         return [{"type": "result", "id": m.tool_call_id, "status": "rejected" if bad else "ok", "text": text[:8000],

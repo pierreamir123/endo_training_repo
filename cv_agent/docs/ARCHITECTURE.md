@@ -1,5 +1,9 @@
 # CV agent architecture
 
+![Canal analysis and review](workflow.svg)
+
+Open the [editable workflow](workflow.excalidraw) in Excalidraw to edit the steps and arrows.
+
 ## Using History
 
 Start the single-process local app with `./cv_agent/run.ps1 -Build` from PowerShell. Open an X-ray, select a tooth, then choose **Analyse** or **quick trace**. Save doctor records explicitly before leaving the case. The URL includes an opaque local case ID. Refreshing it reopens the saved case and follows an active run. **History** lists current cases and read-only archives by time and case ID. Choose the current case to start another run. A historical run can be replayed without contacting a model.
@@ -18,9 +22,13 @@ A completed review means the reviewer submitted a decision that passed the progr
 
 The tracer creates candidate tracks, groups supporting methods by family, and rejects proposals that lack independent support. Root completion applies the same family minimum. The reviewer loads the probability layer before initializing the cost map for waypoint snapping. A successful retrace updates the cost map and clears stale measurements and filter candidates. A failed retrace blocks submission. Redrawing a canal reruns the paired-band check and invalidates its old verdict.
 
-The lead and CV engineer share the reviewer. A report must name a current canal, state a disposition and cite image evidence. An introductory message or timeout notice does not count. Only the lead can submit. The checks require current canal IDs, candidate coverage, paired verdicts and the existing outline and plan sections. They cannot verify the truth of the model's reasoning. Feedback includes the run ID to reject stale submissions. The doctor's saved record remains attached to the working case. Run-specific feedback exports use the run ID.
+The lead and CV engineer share the reviewer. Each current canal needs a separate line starting with its ID, a verdict and an evidence term. For example, `C1 kept based on the continuous ridge and visible outline.` The host counts successful reports by tool call ID and checks coverage again before planning. An introductory message or timeout notice does not count. Only the host can submit. The checks require current canal IDs, candidate coverage, paired verdicts and the existing outline and plan sections. They cannot verify the truth of the model's reasoning. Feedback includes the run ID to reject stale submissions. The doctor's saved record remains attached to the working case. Run-specific feedback exports use the run ID.
 
 ## Segmentation review and replay
+
+Optional MedSAM inference can supply a tooth-outline candidate when an estimated root tip lies outside the current mask. Install the official MedSAM repository's `segment_anything` package in the `endo` environment and place `medsam_vit_b.pth` in `cv_agent/models/`. Set `MEDSAM_CHECKPOINT` to override that path. See the [official MedSAM setup](https://github.com/bowang-lab/MedSAM). If the checkpoint or package is unavailable, review continues with the existing candidates. MedSAM uses the same review, staging and retrace path, and its proposed additions cannot overwrite pulp. Its performance on this dataset has not been established.
+
+Run `python cv_agent/scripts/eval_medsam.py` in the `endo` environment for a local single-image comparison. The selected test tooth had baseline Dice 0.8731 and 0.8723 after eligible proposal additions. The candidate failed the existing size or protected-label check and was not applied. No pulp pixels were overwritten. This one image does not establish model performance, and the evaluation's full-tooth prompt differs from the root crop used during review.
 
 The first vision request estimates each root tip using only the film and a coordinate grid. A second request sees the outline, the film-only estimates and their distances outside the tooth. If a tip estimate is more than six image pixels outside the current mask, a keep decision requires reconsideration. The staged result must cover each estimate within this tolerance. This geometric tolerance has no clinical validation. An unreadable tip or unresolved disagreement requires manual review. The agent can keep the outline, identify a missing tip, propose a small polygon for tooth or pulp, or flag uncertainty. The app stages proposed changes together and runs the tracer once. Invalid proposals, root count changes, lost canals and failed retraces keep the original segmentation and require manual review. These checks cannot validate anatomy.
 
@@ -28,14 +36,18 @@ After a successful correction the viewer switches to the corrected mask and cont
 
 Each serialized edit saves its own attempt number and geometry before another tool can modify them. The replay uses the recorded number even if parallel tools return in a different order. Run `node --test replay.test.mjs` in the web directory with Node 24 to check this behavior.
 
-## Five-minute limit
+## Timing and recovery
 
-The clock starts when the server accepts an analysis request. Upload and segmentation happen separately. The API closes the event stream with an explicit incomplete status before five minutes if a worker stalls. The clock continues through browser disconnects.
+Quick runs have a five-minute worker deadline. Agent runs use cooperative Stop and have no overall time limit. Optional classification overlaps tracing and waits up to 22 more seconds after tracing. The default wait for an individual model response is 125 seconds. A timed-out background request can finish later.
 
-- From 0 to 165 seconds the tracer, lead and CV engineers gather evidence. The optional classifier overlaps tracing. The reviewer receives an overview and labeled root-tip crops before the host dispatches the engineering jobs. The lead has nine turns and each engineer has four, subject to a shared 17-turn limit. A shared cap of five code runs limits repeated exploration.
-- As soon as the engineering reports arrive, or by the exploration cutoff, a separate planning call reads the current overlay, evidence, measurements and reports. One correction is allowed within the same deadline. Unresolved prerequisites and failed validation leave the run unreviewed.
-- Planning ends by 285 seconds, leaving 15 seconds for saving and cleanup. Slow external calls can finish in the background. Late model responses cannot submit decisions. A timeout cannot guarantee a valid model response.
+Once the outline, current canal findings and paired checks are complete, the host requests a plan. It allows one correction. Failed checks leave the run incomplete. Review the saved attempts and correct the working case before starting a new run.
 
 ## Verification
 
-Run `./cv_agent/test.ps1` with the project's Python environment and Docker Desktop. The real-image integration check replaces the hosted model calls. It verifies the probability map, streamed results, persisted replay and media routes. Run `npm.cmd run build` in `cv_agent/web` after web changes. The tests cover software behavior on fixtures and a sample image. They do not measure sensitivity or specificity on a labeled clinical cohort.
+| Command from the repository root | Coverage |
+| --- | --- |
+| `make app-check` or `.\cv_agent\test.ps1 -Offline` | Python tests, synthetic tracing, API history, review tools and Node 24 replay |
+| `make app-test` or `.\cv_agent\test.ps1` | All offline checks plus Docker, a local test image and the PRNet checkpoint |
+| `npm.cmd --prefix cv_agent/web run build` | TypeScript and production build with installed dependencies |
+
+The [GitHub workflow](../../.github/workflows/cv-agent.yml) runs the dependency-free review checks, compiles Python sources, tests replay and builds the web app on relevant pushes and pull requests. It uses no patient files, model credentials or Docker. The full integration test runs locally with hosted calls replaced by fixtures. These checks measure software behavior only.

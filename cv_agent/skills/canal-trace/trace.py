@@ -634,6 +634,17 @@ def write_layers(pmaps, tooth, c, d, n, s, u, views=None):
                if name == "probability" else f"{name}: per-pixel canal probability (0.5 = this method's detection threshold)")
         out.append({"name": name, "file": f"layers/{name}.png", "caption": cap,
                     "bbox": [int(x0), int(y0), int(x1), int(y1)]})
+    # Map the uncensored ridge display back to film coordinates, including beyond the current mask.
+    if "minpath" in ARGS.methods:
+        strip = cv2.imread(f"{CASE}/maps/minpath.png")
+        if strip is not None:
+            mx = coords[1].astype(np.float32)
+            my = (coords[0]*STEP + (STEP-1)/2).astype(np.float32)
+            mapped = cv2.remap(strip, mx, my, cv2.INTER_LINEAR)
+            valid = (mx >= 0) & (mx <= strip.shape[1]-1) & (my >= 0) & (my <= strip.shape[0]-1)
+            cv2.imwrite(f"{out_dir}/apex.png", np.dstack([mapped, valid.astype(np.uint8)*255]))
+            out.append({"name":"apex", "file":"layers/apex.png", "caption":"Minimum-path ridge filter in X-ray coordinates",
+                        "bbox":[int(x0),int(y0),int(x1),int(y1)]})
     return out
 
 

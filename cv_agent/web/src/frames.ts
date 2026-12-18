@@ -22,6 +22,11 @@ const TOOLS: Record<string, [string, (c: CallEv, where: string) => string]> = {
   move_point: ["✎", (c) => `Adjusting canal${id(c)}`],
   extend_trace: ["↧", (c) => `Lengthening canal${id(c)}`],
   trim_trace: ["↥", (c) => `Shortening canal${id(c)}`],
+  inspect_original: ["C", () => "Inspecting current canal paths"],
+  search_mask: ["M", () => "Comparing graph cut and local threshold masks"],
+  revise_mask: ["M", () => "Revising code after image review"],
+  refine_mask: ["M", () => "Writing and running mask correction code"],
+  focus_outline: ["M", () => "Rechecking uncertain tips on magnified X-rays"],
   review_outline: ["M", () => "Checking the segmentation at every root tip"],
   extend_root: ["+", (c) => `Extending the outline near ${id(c)}`],
   mask_ok: ["M", () => "Accepting the current segmentation"],
@@ -44,7 +49,7 @@ const REASONS: [RegExp, string][] = [
   [/not recorded/i, "it still has suggested canals to check"],
   [/outside/i, "part of the line is outside the tooth"],
   [/zig|sharp|kink/i, "the line turns too sharply for a canal"],
-  [/edge|wall|outline/i, "too close to the outer edge of the root"],
+  [/edge|wall/i, "too close to the outer edge of the root"],
   [/duplicate|same (as|canal)|copy|already/i, "it repeats a canal that is already drawn"],
   [/support|evidence|not dark|no dark/i, "not enough sign of a canal there"],
   [/10%|too large|too much/i, "the change is larger than it is allowed to make"],
@@ -112,6 +117,9 @@ export function frames(evs: Timed[], running: boolean, pad: number): Frame[] {
       out.push({ id: e.id, n: out.length + 1, call: e, res: null, t0: t, t1: null, attempt, status: "working",
         title: say(e, b ? region(b, r) : "this area"), note: e.reason ?? "", icon, box: b,
         focus: (e.tool === "look" || e.tool === "evidence") && e.box?.length === 4 });
+    } else if (e.type === "mask_review" && e.review.status === "checking" && e.review.message) {
+      const f = out.find(x => x.call.tool === "review_outline" && !x.res);
+      if (f) f.note = e.review.message;
     } else if (e.type === "result") {
       const f = out.find((x) => x.id === e.id && !x.res);
       if (!f) continue;
@@ -119,7 +127,8 @@ export function frames(evs: Timed[], running: boolean, pad: number): Frame[] {
       const edit = EDITS.has(f.call.tool);
       f.status = e.status === "rejected" ? "refused" : edit ? "accepted" : "done";
       if (e.edit?.attempt) f.attempt = e.edit.attempt - 1;
-      if (e.status === "rejected") f.note = plainReason(e.text);
+      if (f.call.tool === "review_outline") f.note = "";
+      if (e.status === "rejected") f.note = ["review_outline", "focus_outline"].includes(f.call.tool) ? e.text : plainReason(e.text);
       else if ((edit && !e.edit?.attempt) || (f.call.tool === "review_outline" && e.text.startsWith("Corrected"))) waiting.add(f);
       f.box ??= bounds(e.edit?.after ?? e.edit?.tried ?? [], pad);
     }

@@ -23,13 +23,16 @@ export type Canal = {
   } | null;
 };
 export type MaskReview = {
+  draft_url?: string;
+  partial?: boolean;
   source?: "markup";
   status: "checking" | "corrected" | "unchanged" | "unresolved";
   message?: string;
-  roots: { root: number; box: number[]; action: string; reason: string; gap?: number; evidence?: string; change?: string }[];
+  roots: { root: number; box: number[]; action: string; reason: string; gap?: number; map_url?: string; outline_url?: string; automatic_url?: string; refined_url?: string; refined_pixels?: number; flood_url?: string; flood?: string; evidence?: string; change?: string }[];
 };
 export type Result = {
   mask_review?: MaskReview;
+  verification_notes?: string;
   before_mask?: { url: string; outlines: Pt[][]; pulp: Pt[][] };
   mask_view?: { url: string; diff: string; added: number; removed: number; outlines: Pt[][]; pulp: Pt[][] };
   fdi: number | null; tooth: string | null; prior_multi_canal: number | null; prior_min_canals: number | null;
@@ -75,7 +78,15 @@ export type CallEv = {
   agent?: string; brief?: string | null; code?: string | null; path?: string | null;  // agent: set when a subagent made the call
 };
 export type ResultEv = { type: "result"; id: string; status: "ok" | "rejected"; text: string; edit: Omit<EditEv, "type"> | null; calls: number; budget: number };
+export type OutlineMark = { x: number; y: number; kind: "missing" | "excess" };
+export type OutlineQuestion = { type: "outline_question"; token: string; run_id: string; expires: number };
+export const answerOutline = (q: OutlineQuestion, choice: "marked" | "clear" | "skip", marks: OutlineMark[]) =>
+  fetch(`/api/replay/${q.run_id}/outline`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: q.token, choice, marks }) }).then(json<{ accepted: boolean }>);
+
 export type Event =
+  | OutlineQuestion
+  | { type: "outline_answer"; run_id: string; choice: "marked" | "clear" | "skip" | "timeout" | "stopped"; marks: OutlineMark[] }
   | CallEv
   | { type: "mask_review"; review: MaskReview }
   | ResultEv
@@ -132,7 +143,7 @@ export const saveDoctor = (id: string, d: Doctor) =>
     .then(json<{ message: string }>);
 
 /** POST + server-sent events: calls onEvent for every agent action as it happens. */
-export async function run(id: string, body: { mode: "agent" | "quick"; fdi: number | null; projection: string; gemini_consent: boolean }, onEvent: (e: Event) => void) {
+export async function run(id: string, body: { mode: "agent" | "quick"; fdi: number | null; projection: string; gemini_consent: boolean; ask_outline: boolean }, onEvent: (e: Event) => void) {
   const r = await fetch(`/api/cases/${id}/run`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   return consume(r, onEvent);
 }

@@ -6,6 +6,8 @@ import { plotOf } from "./plot";
 
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 const WORDS = { working: "Working", done: "Done", accepted: "Accepted", refused: "Refused", stopped: "Stopped" };
+const statusLabel = (f: Frame) =>
+  f.call.tool === "review_outline" && f.status === "refused" ? "Unresolved" : WORDS[f.status];
 
 /** ticks once a second while `on` */
 function useNow(on: boolean) {
@@ -77,7 +79,7 @@ export function Strip({ frames, cur, meta, attempts, running, sel, setSel, pick,
         <div className="film" ref={row}>
           {frames.map((f, k) => (
             <button key={f.id} data-i={k} className={`frame ${f.status} ${k === i ? "on" : ""}`} title={f.title}
-              aria-label={`Step ${f.n}: ${f.title}. ${WORDS[f.status]}`} aria-current={k === i}
+              aria-label={`Step ${f.n}: ${f.title}. ${statusLabel(f)}`} aria-current={k === i}
               onClick={() => { setPlaying(false); pick(k); }}
               onMouseEnter={() => setHot(f.id)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(f.id)} onBlur={() => setHot(null)}>
               <Thumb box={f.box} meta={meta} result={attempts[f.attempt] ?? null} tried={f.status === "refused" ? f.res?.edit?.tried : null} />
@@ -93,7 +95,7 @@ export function Strip({ frames, cur, meta, attempts, running, sel, setSel, pick,
             <span className="cardtext">
               <b>{cur.title}</b>
               <span>
-                {WORDS[cur.status]} · {clock((cur.t1 ?? now) - cur.t0)}
+                {statusLabel(cur)} · {clock((cur.t1 ?? now) - cur.t0)}
                 {cur.status === "refused" ? ` · ${cur.note}` : cur.note ? ` · ${cur.note}` : ""}
               </span>
             </span>
@@ -121,8 +123,8 @@ export function StatusBar({ frames, todos, running, hint, t0, t1, follow, setFol
     <div className="statusbar">
       <b role="status" aria-live="polite" title={step}>{running && <span className="spin" />}{step}</b>
       <span title={todos.find((t) => t.status === "in_progress")?.content}>{todos.length ? `Plan ${done}/${todos.length}` : "Plan –"}</span>
-      <span title="how many actions the agent may take in one run">Actions {res?.calls ?? 0} of {res?.budget ?? 24}</span>
-      <span title="time since Analyse was pressed">{t0 ? clock((t1 ?? now) - t0) : "0:00"}{running && " / 5:00"}</span>
+      <span title="Agent tool calls">Actions {res?.calls ?? 0}</span>
+      <span title="time since Analyse was pressed">{t0 ? clock((t1 ?? now) - t0) : "0:00"}</span>
       <button className={`follow ${follow ? "on" : ""}`} aria-pressed={follow} onClick={() => setFollow(!follow)}
         title="move the X-ray to wherever the agent is working; turns off when you pan or zoom">Follow agent: {follow ? "on" : "off"}</button>
     </div>
@@ -140,14 +142,14 @@ export function StepList({ frames, cur, meta, pick, setHot }: {
       <h3>Every step ({frames.length})</h3>
       {frames.map((f, k) => {
         const shown = f.res ? plotOf(f.res.text, meta.width, meta.height) : null;
-        const args = Object.entries(f.call).filter(([key, v]) => !["type", "id", "tool"].includes(key) && v != null);
+        const args = Object.entries(f.call).filter(([key, v]) => !["type", "id", "tool", "at_ms"].includes(key) && v != null);
         return (
           <details key={f.id} className={`sl ${f.status} ${cur?.id === f.id ? "on" : ""}`} open={cur?.id === f.id}
             onMouseEnter={() => setHot(f.id)} onMouseLeave={() => setHot(null)}>
             <summary>
               <span className="n">{f.n}</span><span className="ic" aria-hidden="true">{f.icon}</span>
               <b>{f.title}</b>
-              <em>{WORDS[f.status]} · {clock((f.t1 ?? f.t0) - t0)}{f.status === "refused" && f.note ? ` · ${f.note}` : ""}</em>
+              <em>{statusLabel(f)} · {clock((f.t1 ?? f.t0) - t0)}{(f.status === "refused" || f.status === "working") && f.note ? ` · ${f.note}` : ""}</em>
             </summary>
             <div className="slbody">
               <button className="ghost" onClick={() => pick(k)}>Show on the X-ray{shown ? ` (${shown.lines.length} lines, ${shown.points.length} points drawn)` : ""}</button>
