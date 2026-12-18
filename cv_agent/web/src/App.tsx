@@ -5,7 +5,7 @@ import CodeRuns from "./CodeRuns";
 
 const CODE = new Set(["execute", "write_file", "edit_file"]);  // code output is drawn only when the code says so (PLOT lines)
 import { itemBox, plotOf } from "./plot";
-import { listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, saveDoctor, select, undoMask, sendFeedback, upload, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
+import { listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, samMask, saveDoctor, select, undoMask, sendFeedback, upload, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
 import { history, useRec } from "./store";
 import ToothChart from "./ToothChart";
 import { findings as buildFindings, frames as buildFrames, type Finding, type Timed } from "./frames";
@@ -45,7 +45,7 @@ const APICAL = ["Normal apical tissues", "Symptomatic apical periodontitis", "As
 
 type DoctorProps = { id: string; rec: Doctor; setRec: (d: Doctor) => void; draft: Pt[]; setDraft: (p: Pt[]) => void; drawing: boolean; setDrawing: (b: boolean) => void; mask: MaskTool; adjust: boolean; setAdjust: (b: boolean) => void };
 
-type MaskTool = { region: boolean; setRegion: (b: boolean) => void; label: number; setLabel: (n: number) => void; edits: number; names: string[]; apply: () => void; undo: () => void; reset: () => void };
+type MaskTool = { region: boolean; setRegion: (b: boolean) => void; label: number; setLabel: (n: number) => void; edits: number; names: string[]; apply: () => void; undo: () => void; reset: () => void; smart: boolean; neg: boolean; setNeg: (b: boolean) => void; start: (smart: boolean) => void; npts: number };
 
 /** the dentist's own canals (clicked on the X-ray) and diagnosis */
 function DoctorPanel({ id, rec, setRec, draft, setDraft, drawing, setDrawing, mask, adjust, setAdjust }: DoctorProps) {
@@ -67,10 +67,13 @@ function DoctorPanel({ id, rec, setRec, draft, setDraft, drawing, setDrawing, ma
           <select aria-label="class to paint" value={mask.label} disabled={mask.region} onChange={(e) => mask.setLabel(Number(e.target.value))}>
             {mask.names.map((n, i) => <option key={n} value={i}>{n}</option>)}
           </select>
-          {!mask.region ? <button className="ghost" disabled={drawing} onClick={() => { setDraft([]); mask.setRegion(true); }}>Draw region</button> : (
+          {!mask.region ? <>
+            <button className="ghost" disabled={drawing} onClick={() => { setDraft([]); mask.start(true); }} title="Click inside the region; SAM 2.1 outlines it. Add clicks to refine.">Smart region (AI)</button>
+            <button className="ghost" disabled={drawing} onClick={() => { setDraft([]); mask.start(false); }}>Draw region</button></> : (
             <>
               <button className="primary" disabled={draft.length < 3} onClick={mask.apply}>Apply</button>
-              <button className="ghost" disabled={!draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo point</button>
+              {mask.smart ? <button className={mask.neg ? "primary" : "ghost"} onClick={() => mask.setNeg(!mask.neg)} title="Next click marks what is NOT part of the region">{mask.neg ? "Clicking: exclude" : "Clicking: include"} ({mask.npts})</button>
+                : <button className="ghost" disabled={!draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo point</button>}
               <button className="ghost" onClick={() => { setDraft([]); mask.setRegion(false); }}>Cancel</button>
             </>
           )}
@@ -168,6 +171,9 @@ export default function App() {
   const [consent, setConsent] = useState(false); // this case only: send a crop of the tooth to Gemini
   const [region, setRegion] = useState(false); // drawing a mask correction instead of a canal
   const [paintLabel, setPaintLabel] = useState(1);
+  const [smart, setSmart] = useState(false); // region comes from SAM clicks instead of a hand-drawn polygon
+  const [neg, setNeg] = useState(false);
+  const [samPts, setSamPts] = useState<{ p: Pt; l: number }[]>([]);
   const [edits, setEdits] = useState(0);
   const [maskRev, setMaskRev] = useState(0); // bumps when the mask image changes, so the browser reloads it
   const [showSeg, setShowSeg] = useState(true);
@@ -294,6 +300,7 @@ export default function App() {
   const mask: MaskTool = {
     region, setRegion, label: paintLabel, setLabel: setPaintLabel, edits,
     names: ["Background", ...Object.keys(meta?.legend ?? {})],
+    smart, neg, setNeg, npts: samPts.length, start: (sm) => { setSmart(sm); setNeg(false); setSamPts([]); setRegion(true); },
     apply: () => meta && applyMask(() => paintMask(meta.id, paintLabel, draft)),
     undo: () => meta && applyMask(() => undoMask(meta.id, "undo")),
     reset: () => meta && applyMask(() => undoMask(meta.id, "reset")),
@@ -421,7 +428,17 @@ export default function App() {
                   const r = useRec.getState().rec;
                   setRec({ ...r, traces: [...r.traces.filter((t) => t.label !== id), { points: pts, label: id }] });
                 }}
-                doctor={rec.traces.map((t) => t.points)} draft={draft} drawing={drawing || region} closed={region} onPoint={(p) => setDraft((d) => [...d, p])} />
+                doctor={rec.traces.map((t) => t.points)} draft={draft} drawing={drawing || region} closed={region} onPoint={(p) => {
+                  if (region && smart && meta) {
+                    const pts = [...samPts, { p, l: neg ? 0 : 1 }]; setSamPts(pts);
+                    samMask(meta.id, pts.map((x) => x.p), pts.map((x) => x.l)).then((polys) => {
+                      const area = (q: Pt[]) => Math.abs(q.reduce((a, c, i) => a + c[0] * q[(i + 1) % q.length][1] - q[(i + 1) % q.length][0] * c[1], 0));
+                      setDraft([...polys].sort((a, b) => area(b) - area(a))[0] ?? []); // ponytail: largest piece only
+                    }).catch((e) => setMsg(String(e.message)));
+                    return;
+                  }
+                  setDraft((d) => [...d, p]);
+                }} />
               {!onFindings && <Bubbles frames={frames} running={phase === "running"} />}
               {tabImg && (
                 <figure className="maptab">

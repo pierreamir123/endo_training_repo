@@ -314,6 +314,22 @@ def paint_mask(cid: str, body: Paint):
     return _replay(d, _edits(d) + [{"label": body.label, "polygon": poly}])
 
 
+class SamClick(BaseModel):
+    points: list[tuple[float, float]]
+    labels: list[int]  # 1 = inside the region, 0 = outside
+
+
+@app.post("/api/cases/{cid}/mask/sam")
+def sam_mask(cid: str, body: SamClick):
+    """SAM 2.1 proposes a region from the dentist's clicks. Preview only: nothing is saved until Apply -> paint_mask."""
+    if not body.points or len(body.points) != len(body.labels) or len(body.points) > 30:
+        raise HTTPException(400, "1 to 30 points, one label each")
+    import sam  # lazy: loads the model on the first click
+    m = sam.predict(os.path.join(_case(cid), "image.png"), body.points, body.labels).astype(np.uint8)
+    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)  # ponytail: outer contours, holes dropped
+    return {"polygons": [cv2.approxPolyDP(c, 1.0, True)[:, 0, :].tolist() for c in cs if cv2.contourArea(c) > 20]}
+
+
 @app.post("/api/cases/{cid}/mask/{action}")
 @mutable
 def undo_mask(cid: str, action: str):
@@ -528,4 +544,4 @@ if os.path.isdir(DIST):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=7861)
+    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("ENDO_PORT", 7861)))

@@ -110,6 +110,10 @@ const post = (url: string, body?: object) =>
   fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) }).then(json<Painted>);
 /** the dentist paints class `label` (0 = background ... 9) over a polygon; the server returns the re-split teeth */
 export const paintMask = (id: string, label: number, polygon: [number, number][]) => post(`/api/cases/${id}/mask`, { label, polygon });
+/** SAM 2.1 proposes region outlines from include/exclude clicks (preview only) */
+export const samMask = (id: string, points: Pt[], labels: number[]) =>
+  fetch(`/api/cases/${id}/mask/sam`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ points, labels }) })
+    .then(json<{ polygons: Pt[][] }>).then((r) => r.polygons);
 export const undoMask = (id: string, action: "undo" | "reset") => post(`/api/cases/${id}/mask/${action}`);
 
 export const sendFeedback = (id: string, verdict: "approve" | "correct", corrections: object, comment: string, run_id?: string) =>
