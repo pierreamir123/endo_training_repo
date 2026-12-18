@@ -8,6 +8,7 @@ import { itemBox, plotOf } from "./plot";
 import { answerOutline, type OutlineQuestion, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, samMask, saveDoctor, select, undoMask, sendFeedback, upload, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
 import { history, useRec } from "./store";
 import ToothChart from "./ToothChart";
+import ToolGroup from "./ToolGroup";
 import { findings as buildFindings, frames as buildFrames, type Finding, type Timed } from "./frames";
 import { StatusBar, StepList, Strip, Thumb } from "./Activity";
 
@@ -519,7 +520,10 @@ export default function App() {
             <>
               <div className="hint">{phase === "select" ? "Click a tooth" : msg}</div>
               <div className="toggles">
+                <ToolGroup label="Selection">
                 <button className={multi ? "on" : ""} onClick={() => setMulti(!multi)} title="On: each click adds or removes a mask (same as shift/ctrl+click)">Multi-select{picked.length > 1 ? ` (${picked.length})` : ""}</button>
+                </ToolGroup>
+                <ToolGroup label="Show">
                 <button className={showSeg ? "on" : ""} onClick={() => setShowSeg(!showSeg)}>Segmentation</button>
                 {showSeg && (
                   <select className="segsrc" value={source} disabled={region} onChange={(e) => { setSegFile(e.target.value); if (e.target.value === "diff") setStackSel(null); }}
@@ -532,7 +536,9 @@ export default function App() {
                   </select>
                 )}
                 <button className={showCanals ? "on" : ""} onClick={() => setShowCanals(!showCanals)}>Canals</button>
+                </ToolGroup>
                 {attLayers.length > 0 && (
+                  <ToolGroup label="Image overlay">
                   <span className="ovctl" title={layer?.caption ?? "no overlay"}>
                     <select value={overlay === "auto" ? attLayers[0].name : overlay} onChange={(e) => setOverlay(e.target.value)}>
                       <option value="none">overlay: none</option>
@@ -541,6 +547,7 @@ export default function App() {
                     <input type="range" min={0.1} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(+e.target.value)}
                       disabled={!layer} aria-label="overlay opacity" />
                   </span>
+                  </ToolGroup>
                 )}
                 <span className="keys">click: select tooth · shift+click: join piece · drag: pan · wheel/right: zoom · shift+drag: window</span>
               </div>

@@ -1,6 +1,6 @@
 """Can Gemini Decision 1 spot apical periodontitis? Scored against PRAD labels (class 9), test split only.
 
-    python cv_agent/eval_gemini.py [--n 100] [--dry-run]
+    python cv_agent/scripts/eval_gemini.py [--n 100] [--dry-run]
 
 PUBLIC DATASET IMAGES ONLY. The free tier lets Google use what is sent: never point this at patient X-rays.
 Needs GEMINI_API_KEY in .env. Re-running resumes from the saved results.
@@ -11,6 +11,7 @@ import io
 import json
 import os
 import random
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -18,6 +19,7 @@ import urllib.request
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from llm import REPO, load_env
 
 URL = "https://generativelanguage.googleapis.com/v1beta/decisions"

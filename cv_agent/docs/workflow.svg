@@ -36,9 +36,11 @@
 <text x="825" y="502" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Manual verification needed</text>
 <path d="M165 358l0 75" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
 <path d="M306 484l46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
-<path d="M825 358l0 75" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M825 358l0 8" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="690" y="372" width="270" height="42" rx="10" fill="#e0f6ef" stroke="#116859" stroke-width="2"/>
+<text x="825" y="398" font-size="15" fill="#116859" text-anchor="middle" font-weight="600">Continue outline review</text>
+<path d="M825 414l0 19" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
 <path d="M684 484l-46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
 <text x="237.5" y="393" font-size="15" fill="#116859" text-anchor="middle" font-weight="400">Checks pass</text>
-<text x="907.5" y="393" font-size="15" fill="#99520f" text-anchor="middle" font-weight="400">Unresolved</text>
 <text x="495" y="581" font-size="16" fill="#33475b" text-anchor="middle" font-weight="400">Quick mode ends after tracing. Missing findings or a failed plan check also require manual review.</text>
 </svg>

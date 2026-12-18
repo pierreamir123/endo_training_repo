@@ -3,10 +3,11 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
+from openai import LengthFinishReasonError
 
 import mask_review
 from review import Reviewer
@@ -41,6 +42,65 @@ class MaskTests(unittest.TestCase):
         self.assertFalse(result.startswith("Rejected"), result)
         np.testing.assert_array_equal(self.r.mask == 7, before)
 
+    def test_failed_medsam_and_code_continue_to_review(self):
+        self.r.code_refinement = True
+        model = Mock()
+        model.invoke.side_effect = [
+            Mock(text=json.dumps({"roots": [{"root": 1, "tip": [100, 267], "evidence": "visible outline"}]})),
+            *[Mock(text=json.dumps({"roots": [{"root": 1, "action": "uncertain", "reason": "Unclear outline"}]})) for _ in range(8)],
+        ]
+        def fail_code(*args, **kwargs):
+            raise RuntimeError("test failure")
+            yield
+        with patch("medsam.available", return_value=True), patch("medsam.predict", side_effect=RuntimeError("test")), \
+             patch("mask_code.propose", side_effect=fail_code), patch("mask_search.search", return_value=(None, "no candidate")):
+            events = list(mask_review.run(self.r, model))
+        titles = [e.get("title") for e in events]
+        self.assertIn("MedSAM unavailable", titles)
+        self.assertIn("Code refinement unavailable", titles)
+        self.assertIn("Continuing outline review", titles)
+        self.assertIn("Reinspecting outline", titles)
+        self.assertEqual(self.r.result["mask_review"]["status"], "unresolved")
+        np.testing.assert_array_equal(self.r.mask, self.initial)
+        self.sb.execute.assert_not_called()
+
+    def test_retry_can_correct_outline_after_medsam_failure(self):
+        self.r.code_refinement = True
+        model = Mock()
+        model.invoke.return_value.text = json.dumps({"roots": [{"root": 1, "tip": [100, 250], "evidence": "visible outline"}]})
+        self.r.mask[120:125, 100:105] = 7
+        pulp_before = self.r.mask == 7
+        attempts = iter([
+            [mask_review.Check(root=1, action="uncertain", reason="Need another look")],
+            [mask_review.Check(root=1, action="add", label="tooth", polygon=[[75, 230], [125, 230], [125, 252], [75, 252]], reason="Visible boundary")],
+        ])
+        def assess(*args, **kwargs):
+            if False:
+                yield
+            return next(attempts)
+        def unchanged(*args, **kwargs):
+            if False:
+                yield
+            return args[-1]
+        def no_candidate(*args, **kwargs):
+            if False:
+                yield
+            return {}
+        def keep_reconsidered(review, model, boxes, landmarks, sheets, checks, floods, refined):
+            if False:
+                yield
+            return checks
+        with patch("medsam.available", return_value=True), patch("medsam.predict", side_effect=RuntimeError("test")), \
+             patch("mask_code.propose", side_effect=no_candidate), patch("mask_review.assess", side_effect=assess), \
+             patch("mask_review.reconsider", side_effect=keep_reconsidered), patch("mask_review.revise_unresolved", side_effect=unchanged), \
+             patch("mask_review.automatic_search", side_effect=unchanged):
+            events = list(mask_review.run(self.r, model))
+        self.assertIn("Reinspecting outline", [e.get("title") for e in events])
+        self.assertEqual(self.r.result["mask_review"]["status"], "corrected", events)
+        self.assertFalse(self.r.mask_open)
+        self.sb.execute.assert_called_once()
+        np.testing.assert_array_equal(self.r.mask == 7, pulp_before)
+
     def run_check(self, landmark=(100, 238), **proposal):
         model = Mock()
         model.invoke.return_value.text = json.dumps({"roots": [{"reason": "Test only", "root": 1, **proposal}]})
@@ -64,6 +124,18 @@ class MaskTests(unittest.TestCase):
         self.assertIn("Mask comparison", messages[2])
         self.assertEqual(events[-2]["review"]["status"], "unchanged")
         self.assertEqual(model.invoke.call_args_list[0].kwargs["timeout"], 26)
+
+    def test_truncated_model_response_is_retried(self):
+        model = Mock()
+        completion = Mock(usage=None)
+        model.invoke.side_effect = [
+            LengthFinishReasonError(completion=completion),
+            Mock(text='{"roots":[{"root":1,"tip":[100,238],"evidence":"visible outline"}]}'),
+            Mock(text='{"roots":[{"root":1,"action":"keep","reason":"Outline follows margins"}]}'),
+        ]
+        events = list(mask_review.run(self.r, model))
+        self.assertEqual(events[-2]["review"]["status"], "unchanged")
+        self.assertEqual(model.invoke.call_count, 3)
 
     def test_stop_before_request(self):
         model = Mock()

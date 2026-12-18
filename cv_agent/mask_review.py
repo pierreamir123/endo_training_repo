@@ -7,7 +7,7 @@ from typing import Literal
 
 import cv2
 import numpy as np
-from openai import APITimeoutError
+from openai import APITimeoutError, LengthFinishReasonError
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field, ValidationError
 
@@ -120,6 +120,10 @@ def request_roots(review, model, content, schema, boxes, landmarks=None):
         future = background(lambda m=message, kw=options: model.invoke([m], **kw))
         try:
             reply = budget.wait(future, end, timeout=seconds)
+        except LengthFinishReasonError:
+            issue = "Response exceeded its length limit. Return only the requested concise JSON."
+            content = [*content, {"type": "text", "text": issue}]
+            continue
         except (TimeoutError, APITimeoutError):
             if budget.stop():
                 raise TimeoutError(f"{stage} stopped by user.") from None
@@ -554,14 +558,41 @@ def run(review, model):
                            "body": f"Root {k}: {type(exc).__name__}. Continuing outline review."}
         if targets and getattr(review, "code_refinement", False):
             yield {"type": "call", "tool": "refine_mask", "id": "mask-code", "box": boxes[targets[0]]}
-            refined.update((yield from mask_code.propose(review, model, boxes, landmarks, floods,
-                                                         [k for k in targets if k not in refined])))
+            try:
+                refined.update((yield from mask_code.propose(review, model, boxes, landmarks, floods,
+                                                             [k for k in targets if k not in refined])))
+            except Exception as exc:
+                yield {"type": "step", "kind": "output", "title": "Code refinement unavailable", "lang": "",
+                       "body": f"{type(exc).__name__}: continuing with the remaining outline checks."}
             yield {"type": "result", "id": "mask-code", "status": "ok",
                    "text": f"Code produced candidates for roots {sorted(refined)}." if refined else
                            "No additional candidate passed the checks. Continuing with image review.",
                    "calls": review.calls, "budget": review.BUDGET, "edit": None}
-        checks = yield from assess(review, model, boxes, landmarks, sheets, floods=floods, refined=refined)
-        checks = yield from reconsider(review, model, boxes, landmarks, sheets, checks, floods, refined)
+        try:
+            checks = yield from assess(review, model, boxes, landmarks, sheets, floods=floods, refined=refined)
+        except (ValueError, TimeoutError) as exc:
+            if review.budget.stop():
+                raise
+            yield {"type": "step", "kind": "output", "title": "Continuing outline review", "lang": "",
+                   "body": "The combined assessment failed. Reviewing each root separately."}
+            checks = []
+            for root in boxes:
+                if review.budget.stop():
+                    raise TimeoutError("Outline review stopped by user.")
+                try:
+                    checks.extend((yield from assess(review, model, {root: boxes[root]},
+                                                     {root: landmarks[root]}, sheets,
+                                                     feedback="Give a concise finding for this root only.",
+                                                     floods=floods, refined=refined)))
+                except (ValueError, TimeoutError) as root_error:
+                    checks.append(Check(root=root, action="uncertain", reason=str(root_error)[:600] or str(exc)[:600]))
+        try:
+            checks = yield from reconsider(review, model, boxes, landmarks, sheets, checks, floods, refined)
+        except (ValueError, TimeoutError) as exc:
+            if review.budget.stop():
+                raise
+            yield {"type": "step", "kind": "output", "title": "Outline recheck unavailable", "lang": "",
+                   "body": f"{str(exc)[:240]} Continuing with the existing findings."}
         if review.budget.stop():
             raise ValueError("Stopped before applying corrections")
         if any(c.action not in ("keep", "uncertain") for c in checks):
@@ -593,8 +624,12 @@ def run(review, model):
                               if c.root == failed else c for c in checks]
             else:
                 raise ValueError("Review could not isolate the rejected edit.")
-        if record["status"] == "unresolved" and getattr(review, "code_refinement", False):
-            revised = yield from revise_unresolved(review, model, boxes, landmarks, sheets, floods, refined, checks)
+        if record["status"] == "unresolved" and not review.budget.stop():
+            yield {"type": "step", "kind": "output", "title": "Continuing outline review", "lang": "",
+                   "body": "The outline is still uncertain. Trying additional image-based corrections and review."}
+            revised = checks
+            if getattr(review, "code_refinement", False):
+                revised = yield from revise_unresolved(review, model, boxes, landmarks, sheets, floods, refined, checks)
             final_checks = yield from automatic_search(review, model, boxes, landmarks, sheets, floods, refined, revised)
             for _ in range(len(final_checks)+1):
                 if review.budget.stop():
@@ -613,6 +648,29 @@ def run(review, model):
                     yield {"type":"step", "kind":"output", "title":"Revision rejected", "lang":"",
                            "body":str(exc)[:300]}
                     break
+            # Reinspect unresolved roots using the accumulated evidence and rejection reasons.
+            # Preserve accepted roots and let the normal staging and retrace checks decide each retry.
+            for attempt in range(2):
+                pending = [c for c in final_checks if c.action == "uncertain"]
+                if record["status"] != "unresolved" or not pending or review.budget.stop():
+                    break
+                subset = {c.root: boxes[c.root] for c in pending}
+                feedback = " ".join(f"Root {c.root}: {c.reason}" for c in pending)
+                yield {"type": "step", "kind": "output", "title": "Reinspecting outline", "lang": "",
+                       "body": f"Attempt {attempt + 1}: reviewing the original film and previous findings. {feedback}"}
+                try:
+                    decisions = yield from assess(review, model, subset, {k: landmarks[k] for k in subset},
+                                                  sheets, feedback=feedback, floods=floods, refined=refined)
+                    replacement = {c.root: c for c in decisions}
+                    final_checks = [replacement.get(c.root, c) if c.root in subset else
+                                    Check(root=c.root, action="keep", reason="Previously reviewed and retained.")
+                                    for c in final_checks]
+                    record = apply_checks(review, final_checks, boxes, landmarks, floods, refined, finalize=True)
+                except (ValueError, TimeoutError) as exc:
+                    final_checks = [Check(root=c.root, action="uncertain", reason=str(exc)[:600] or "Recheck needed.")
+                                    if c.root in subset else c for c in final_checks]
+                    yield {"type": "step", "kind": "output", "title": "Outline attempt incomplete", "lang": "",
+                           "body": str(exc)[:300]}
         text = record.get("message") or ("Corrected and retraced." if review.revision else "Outline checked and left unchanged.")
     except Exception as error:
         text = str(error)[:400] if isinstance(error, (ValueError, TimeoutError)) else f"Outline check failed ({type(error).__name__})"

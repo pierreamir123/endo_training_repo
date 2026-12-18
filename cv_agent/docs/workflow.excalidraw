@@ -1337,7 +1337,7 @@
       "x": 825,
       "y": 358,
       "width": 0,
-      "height": 75,
+      "height": 8,
       "angle": 0,
       "strokeColor": "#18364a",
       "backgroundColor": "transparent",
@@ -1365,7 +1365,7 @@
         ],
         [
           0,
-          75
+          8
         ]
       ],
       "startBinding": null,
@@ -1455,14 +1455,44 @@
       "containerId": null
     },
     {
+      "id": "flow41",
+      "type": "rectangle",
+      "x": 690,
+      "y": 372,
+      "width": 270,
+      "height": 42,
+      "angle": 0,
+      "strokeColor": "#116859",
+      "backgroundColor": "#e0f6ef",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "index": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 441,
+      "version": 1,
+      "versionNonce": 541,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1,
+      "link": null,
+      "locked": false
+    },
+    {
       "id": "flow39",
       "type": "text",
-      "x": 835,
-      "y": 378,
-      "width": 145,
-      "height": 18.75,
+      "x": 690,
+      "y": 380,
+      "width": 270,
+      "height": 19,
       "angle": 0,
-      "strokeColor": "#99520f",
+      "strokeColor": "#116859",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
       "strokeWidth": 2,
@@ -1483,8 +1513,8 @@
       "locked": false,
       "fontSize": 15,
       "fontFamily": 5,
-      "text": "Unresolved",
-      "originalText": "Unresolved",
+      "text": "Continue outline review",
+      "originalText": "Continue outline review",
       "lineHeight": 1.25,
       "autoResize": false,
       "textAlign": "center",
@@ -1527,6 +1557,49 @@
       "textAlign": "center",
       "verticalAlign": "top",
       "containerId": null
+    },
+    {
+      "id": "flow42",
+      "type": "arrow",
+      "x": 825,
+      "y": 414,
+      "width": 0,
+      "height": 19,
+      "angle": 0,
+      "strokeColor": "#18364a",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "index": null,
+      "roundness": null,
+      "seed": 442,
+      "version": 1,
+      "versionNonce": 542,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          19
+        ]
+      ],
+      "startBinding": null,
+      "endBinding": null,
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
     }
   ],
   "appState": {
