@@ -78,7 +78,7 @@ def propose(review, model, boxes, landmarks, floods, targets, feedback="", previ
     budget = review.budget
     revision = bool(feedback)
     phase = 106 if revision else 76
-    end = phase if budget.open_ended else min(phase, phase - budget.left(phase) + (30 if revision else 44))
+    end = budget.within(phase, 30 if revision else 44)
     if not targets or budget.stop() or budget.left(end) < 8:
         return {}
     inputs, previews = {}, {}

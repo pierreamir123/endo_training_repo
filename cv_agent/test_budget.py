@@ -131,7 +131,10 @@ def offline_case(cid):
 
         def script(self, messages, **kwargs):
             tools = [x["function"]["name"] for x in kwargs.get("tools", []) if "function" in x]
-            if not tools and "locate" not in turns:
+            if not tools and "You coordinate the workers" in str(messages[-1].content):
+                turns.append("supervisor")
+                msg = AIMessage('{"action":"continue","reason":"Review the assigned roots."}')
+            elif not tools and "locate" not in turns:
                 turns.append("locate")
                 r = sessions.read(Path(tmp) / "result.json")
                 tips = [{"root": x["root"], "tip": list(map(round, next(c for c in r["canals"] if c["root"] == x["root"])["centreline"][-1])),

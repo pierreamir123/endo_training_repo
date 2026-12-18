@@ -40,7 +40,9 @@ Each serialized edit saves its own attempt number and geometry before another to
 
 Model outputs are checked before use. Empty, truncated, refused and malformed replies trigger bounded retries. A final plan is recorded only after a complete reply passes the existing review checks. Generated refinement code is parsed and checked on the host, then executed inside the Docker sandbox. Failed sandbox jobs remain failed candidates and leave the saved mask unchanged.
 
-Quick runs have a five-minute worker deadline. Agent runs use cooperative Stop and have no overall time limit. Optional classification overlaps tracing and waits up to 22 more seconds after tracing. The default wait for an individual model response is 125 seconds. A timed-out background request can finish later.
+Quick runs have a five-minute worker deadline. Agent runs have a ten-minute worker deadline, a shared limit of 36 graph model turns and 24 sandbox code executions, and phase deadlines that reserve time for reporting. The orchestrator stops review after three identical tool calls or 18 calls without an accepted edit or usable engineer report. The supervisor receives a compact workflow status and returns a continue-or-stop decision. Its response cannot bypass the deadline, evidence requirements or retrace checks. If the supervisor is unavailable, the normal checks apply. Workers still review assigned roots in parallel.
+
+Stop is cooperative. Optional classification overlaps tracing and waits up to 22 more seconds after tracing. The default wait for an individual model response is 125 seconds. A timed-out background request can finish later. At the worker deadline the event stream ends with an incomplete status, while an already running external operation may need time to finish cleanup.
 
 Once the outline, current canal findings and paired checks are complete, the host requests a plan. It allows one correction. Failed checks leave the run incomplete. Review the saved attempts and correct the working case before starting a new run.
 

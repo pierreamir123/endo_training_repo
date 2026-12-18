@@ -105,7 +105,7 @@ def request_roots(review, model, content, schema, boxes, landmarks=None):
         if remaining < 3:
             raise TimeoutError(f"{stage} timed out. {issue}".strip())
         seconds = 100 if budget.open_ended else min(remaining, 26 if not attempt else 32)
-        end = deadline if budget.open_ended else deadline - remaining + seconds
+        end = budget.within(deadline, seconds)
         label = f"{stage} (attempt {attempt + 1}/2, up to {int(seconds)}s)."
         yield {"type": "mask_review", "review": {"status": "checking", "roots": roots,
                "message": f"{label} {issue}".strip()}}

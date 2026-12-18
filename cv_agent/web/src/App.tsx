@@ -457,7 +457,7 @@ export default function App() {
 
       <main>
         <div className="stagewrap">
-        <StatusBar frames={frames} todos={todos} running={phase === "running"} t0={times.t0} t1={times.t1} follow={follow} setFollow={setFollow}
+        <StatusBar frames={frames} todos={todos} running={phase === "running"} t0={times.t0} t1={times.t1} follow={follow} setFollow={setFollow} bounded={steps.some(s => s.title === "Orchestrator budget")}
           hint={phase === "done" ? (result?.verification_notes ? "Verification checklist ready" : result?.review_status === "reviewed" ? "Review complete" : "Trace only / review incomplete") : phase === "error" ? "Stopped" : phase === "ready" ? "Ready to analyse" : phase === "uploading" ? "Reading the X-ray" : meta ? "Select a tooth" : "Open an X-ray to start"} />
         <section className="stage"
           onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
@@ -677,6 +677,12 @@ export default function App() {
           {tab === "agent" ? (
             <div className="feed">
               {phase === "error" && <div className="err">{msg}</div>}
+              <section className="agent-overview" aria-label="Agent progress">
+                <div className="agent-overview-head"><strong>Review progress</strong><span className={`agent-state ${phase === "running" ? "active" : ""}`}>{phase === "running" ? "Running" : phase === "error" ? "Needs attention" : final?.result?.review_status === "reviewed" ? "Reviewed" : final ? "Incomplete" : "Ready"}</span></div>
+                <p role="status" aria-live="polite">{phase === "running" ? (todos.find(t => t.status === "in_progress")?.content || "Preparing the review") : msg || "Select a tooth and start an analysis."}</p>
+                {steps.some(s => s.title === "Orchestrator budget") && <p className="agent-budget">Maximum 10 minutes · 36 review turns · 24 agent code runs</p>}
+                {steps.filter(s => s.title === "Supervisor checkpoint" || s.title === "Supervisor stopped repetition").slice(-1).map((s, i) => <div className="agent-supervisor" key={i}><strong>{s.title}</strong><span>{s.body}</span></div>)}
+              </section>
               {todos.length > 0 && (
                 <div className="plan">
                   {todos.map((t, i) => <div key={i} className={`todo ${t.status}`}><span />{t.content}</div>)}
@@ -706,7 +712,7 @@ export default function App() {
               {steps.filter((s) => s.title === "warning" || s.title === "Incomplete review").map((s, i) => <div key={`w${i}`} className="warn">{s.body}</div>)}
               {meta && <CodeRuns frames={frames} meta={meta} cur={cur} hl={plotHl} show={showPlot} />}
               {meta && <StepList frames={frames} cur={cur} meta={meta} pick={pickStep} setHot={setHot} />}
-              {steps.length > 0 && <details className="logs" open><summary>Code and logs</summary>
+              {steps.length > 0 && <details className="logs"><summary>Code and logs</summary>
               {aiEdits.length > 0 && (
                 <div className="editlist" title="every edit the AI tried; click to see the result after it">
                   {aiEdits.map((e) => (

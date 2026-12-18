@@ -86,7 +86,8 @@ class Job:
         self.done = False
         self.lines = []
         self.info = {"mode": mode, "started": int(time.time() * 1000)}
-        self.deadline = None if mode == "agent" else time.monotonic() + LIMIT - 1
+        self.limit = 600 if mode == "agent" else LIMIT
+        self.deadline = time.monotonic() + self.limit - 1
 
         self.answer_ready = threading.Event()
         self.question = None
@@ -157,8 +158,8 @@ class Job:
                 item = messages.get(timeout=remaining)
             except queue.Empty:
                 self.stop.set()
-                write(self.folder / "expired.json", {"limit": LIMIT})
-                yield {"type": "error", "message": "Five-minute limit reached. Review incomplete. Do not use partial traces as a plan."}
+                write(self.folder / "expired.json", {"limit": self.limit})
+                yield {"type": "error", "message": f"{self.limit // 60}-minute limit reached. Review incomplete. Do not use partial traces as a plan."}
                 return
             if item is None:
                 return

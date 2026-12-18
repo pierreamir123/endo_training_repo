@@ -26,6 +26,7 @@ from plan import facts
 from review import Reviewer
 from run_budget import Budget, TimedReview, background, write_plan, EXPLORE
 from review_checks import findings, plan_blocker
+from orchestrator import Orchestrator
 from sandbox import DockerSandbox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -150,7 +151,7 @@ def build_agent(sandbox, tools=(), public=False, review=None):
     timed = [TimedReview(review)] if review and hasattr(review, "budget") else []
     if timed:
         review.planner = model
-    flexible = timed and review.budget.open_ended
+    flexible = timed and (review.budget.open_ended or review.budget.run_limit > 300)
     cv = {"name": "cv-engineer", "description": "Review assigned roots using the supplied CV measurements and correct supported canal errors.",
           "system_prompt": CV_ENGINEER,
           "middleware": [TimedReview(review, engineer=True), *([] if flexible else [ModelCallLimitMiddleware(run_limit=5, exit_behavior="end")])] if timed else [], "tools": [t for t in tools if t.name in CV_TOOLS], "skills": ["/skills/"]}
@@ -272,7 +273,7 @@ def provisional_review(review):
             for root, box in list(mask_review.root_boxes(review).items())[:4]:
                 content += review._seen(f"Root {root}", box)
             message = HumanMessage(content=content)
-            end = EXPLORE if budget.open_ended else EXPLORE - max(0, budget.left(EXPLORE) - 32)
+            end = budget.within(EXPLORE, 32)
             reply = budget.wait(background(lambda: review.planner.invoke([message])), end)
             if reply.text.strip():
                 lines.extend(["Provisional image observations", reply.text.strip()[:3000]])
@@ -321,11 +322,14 @@ def run_case(d, stop=None, ask_outline=None):
       {"type": "attempt", "n": k, "result": {...}}            attempt 1 = standard run, later ones = AI edits
       {"type": "images" / "layers", "attempt": k, ...}        its image tabs and its X-ray overlays
     Outputs land in d (result.json, result_standard.json, decision.md, mask_ai.npy, transcript.jsonl)."""
-    budget = Budget(stop, open_ended=True)
+    orchestrator = Orchestrator(stop)
+    budget = orchestrator.budget
     classification = background(lambda: classify(d))
-    sb = DockerSandbox()
+    sb = DockerSandbox(deadline=budget.start + budget.run_limit)
     log = open(os.path.join(d, "transcript.jsonl"), "a", encoding="utf-8")
     try:
+        yield {"type": "step", "kind": "output", "title": "Orchestrator budget", "lang": "",
+               "body": "Up to 10 minutes, 36 review turns and 24 agent code executions. Repeated or unproductive work is stopped; time remains for a final review."}
         _upload_case(sb, d)
         yield {"type": "step", "kind": "run", "title": "Ran (standard trace, before the AI)", "body": QUICK, "lang": "bash"}
         if sb.execute(QUICK).exit_code != 0:
@@ -382,6 +386,8 @@ def run_case(d, stop=None, ask_outline=None):
             while edit_cursor < len(review.events):
                 event = review.events[edit_cursor]
                 edit_cursor += 1
+                if event.get("status") == "ok":
+                    orchestrator.progress()
                 unclaimed.append(event)
                 yield {"type": "edit", **event}
             while snapshot_cursor < len(review.snapshots):
@@ -395,6 +401,8 @@ def run_case(d, stop=None, ask_outline=None):
 
         try:
             agent = build_agent(sb, [t for t in tools.values() if t.name not in HOST_TOOLS], public, review)
+            advice = ""
+            supervisor_action = "continue"
             if review.planner is not None:
                 yield from mask_review.run(review, review.planner)
                 if review.revision:
@@ -404,12 +412,20 @@ def run_case(d, stop=None, ask_outline=None):
                     yield from media
                 if review.mask_open and not budget.stop():
                     yield from provisional_review(review)
-            if review.planner is None or not review.mask_open:
+                if not review.mask_open and not budget.stop():
+                    summary = (f"Outline verified. {len(review.result['roots'])} roots, "
+                               f"{len(review.result['canals'])} current canals and {len(review.candidates())} candidates. "
+                               "Decide whether to continue to independent root review.")
+                    decision = orchestrator.supervisor(review.planner, "outline", summary)
+                    supervisor_action, advice = decision["action"], decision["reason"]
+                    yield {"type": "step", "kind": "output", "title": "Supervisor checkpoint", "lang": "", "body": f"{supervisor_action}: {advice}"}
+            if (review.planner is None or not review.mask_open) and supervisor_action != "stop":
                 shown = [dict(x, status=("completed", "in_progress", "pending")[i]) for i, x in enumerate(todos)]
                 yield {"type": "todos", "todos": shown}
                 review.track_attempts(n)
                 first = review._seen("Review current traces after segmentation. " + review.summary() +
-                                     ". Candidates: " + (", ".join(review.candidates()) or "none") + claim)
+                                     ". Candidates: " + (", ".join(review.candidates()) or "none") + claim +
+                                     " Supervisor suggestion, subject to the image and tool checks: " + advice)
                 sheet = review.evidence_picture()
                 if sheet:
                     first.append({"type": "image", "base64": sheet, "mime_type": "image/jpeg"})
@@ -425,15 +441,20 @@ def run_case(d, stop=None, ask_outline=None):
                         shown = [dict(x, status=("completed", "in_progress", "pending")[i]) for i, x in enumerate(todos)]
                         yield {"type": "todos", "todos": shown}
                     msgs = state.get("messages", [])
+                    halt_reason = None
                     for m in msgs[seen.get(ns, 0):]:
                         log.write(json.dumps({"type": m.type, "content": str(m.content),
                                               "tool_calls": getattr(m, "tool_calls", None)}, default=str) + "\n")
                         if not ns and m.type == "tool" and m.name == "task":
                             if getattr(m, "status", "success") == "success" and findings(m.text, review.result["canals"]):
                                 reports[m.tool_call_id] = m.text
+                                orchestrator.progress()
                             else:
                                 yield {"type": "step", "kind": "output", "title": "warning", "lang": "",
                                        "body": "No usable findings. Retry with one line per canal including ID, verdict and image evidence."}
+                        if m.type == "ai":
+                            for call in getattr(m, "tool_calls", None) or []:
+                                halt_reason = orchestrator.observe(call) or halt_reason
                         yield from describe(m)
                         yield from updates()
                         yield from ({**e, "agent": who} if who else e for e in activity(m, review, unclaimed))
@@ -447,6 +468,12 @@ def run_case(d, stop=None, ask_outline=None):
                         review.shown.clear()
                     seen[ns] = len(msgs)
                     yield from updates()
+                    if halt_reason:
+                        decision = orchestrator.supervisor(review.planner, "stalled", halt_reason +
+                                                           f" Completed reports: {len(reports)}. Calls since progress: {orchestrator.stagnant}.")
+                        yield {"type": "step", "kind": "output", "title": "Supervisor stopped repetition", "lang": "",
+                               "body": halt_reason + " Saving available findings. " + decision["reason"]}
+                        break
                     if not budget.left(EXPLORE) or not plan_blocker(review, reports):
                         break
         except Exception as e:  # loop, full context, model server error: keep what was done, don't lose the run

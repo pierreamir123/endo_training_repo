@@ -111,9 +111,9 @@ export function Strip({ frames, cur, meta, attempts, running, sel, setSel, pick,
   );
 }
 
-export function StatusBar({ frames, todos, running, hint, t0, t1, follow, setFollow }: {
+export function StatusBar({ frames, todos, running, hint, t0, t1, follow, setFollow, bounded }: {
   frames: Frame[]; todos: Todo[]; running: boolean; hint: string; t0: number | null; t1: number | null;
-  follow: boolean; setFollow: (b: boolean) => void;
+  follow: boolean; setFollow: (b: boolean) => void; bounded: boolean;
 }) {
   const now = useNow(running);
   const last = frames.at(-1), res = [...frames].reverse().find((f) => f.res)?.res;
@@ -124,7 +124,7 @@ export function StatusBar({ frames, todos, running, hint, t0, t1, follow, setFol
       <b role="status" aria-live="polite" title={step}>{running && <span className="spin" />}{step}</b>
       <span title={todos.find((t) => t.status === "in_progress")?.content}>{todos.length ? `Plan ${done}/${todos.length}` : "Plan –"}</span>
       <span title="Agent tool calls">Actions {res?.calls ?? 0}</span>
-      <span title="time since Analyse was pressed">{t0 ? clock((t1 ?? now) - t0) : "0:00"}</span>
+      <span title="Elapsed time and maximum run time">{t0 ? clock((t1 ?? now) - t0) : "0:00"}{bounded ? " / 10:00" : ""}</span>
       <button className={`follow ${follow ? "on" : ""}`} aria-pressed={follow} onClick={() => setFollow(!follow)}
         title="move the X-ray to wherever the agent is working; turns off when you pan or zoom">Follow agent: {follow ? "on" : "off"}</button>
     </div>

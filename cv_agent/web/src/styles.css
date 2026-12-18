@@ -229,6 +229,16 @@ button.primary:not(:disabled):hover { filter: brightness(1.1); }
 .tool-group { border: 1px solid #435263; border-radius: 6px; padding: 2px 6px 5px; margin: 0; min-width: 0; }
 .tool-group legend { padding: 0 4px; color: #c6d2de; font-size: 11px; font-weight: 600; }
 .tool-group > div { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.agent-overview { margin: 0 0 12px; padding: 14px; border: 1px solid #3b5262; border-radius: 10px; background: #14232d; }
+.agent-overview-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.agent-overview-head strong { color: #e4f4f7; font-size: 14px; }
+.agent-state { padding: 3px 8px; border: 1px solid #59727d; border-radius: 12px; color: #d5e5e8; font-size: 11px; white-space: nowrap; }
+.agent-state.active { border-color: #50d9c3; color: #85f0dc; }
+.agent-overview p { margin: 9px 0 0; color: #e1e9ed; font-size: 13px; line-height: 1.4; }
+.agent-overview .agent-budget { color: #a6beca; font-size: 11px; }
+.agent-supervisor { display: grid; gap: 4px; margin-top: 10px; padding-top: 9px; border-top: 1px solid #3b5262; font-size: 12px; line-height: 1.4; }
+.agent-supervisor strong { color: #8fe6d5; }
+.agent-supervisor span { color: #d8e6e8; overflow-wrap: anywhere; }
 .doctor select, .doctor textarea { width: 100%; margin-bottom: 8px; box-sizing: border-box; }
 
 .consent { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.4; color: var(--dim, #8b97a6); padding: 8px 14px 0; cursor: pointer; }

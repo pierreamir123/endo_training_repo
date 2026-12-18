@@ -33,7 +33,8 @@ def background(fn):
 
 
 class Budget:
-    def __init__(self, stop=None, clock=time.monotonic, *, open_ended=False):
+    def __init__(self, stop=None, clock=time.monotonic, *, open_ended=False, run_limit=LIMIT,
+                 max_turns=17, max_code_runs=5):
         self.open_ended = open_ended
         self.clock = clock
         self.start = clock()
@@ -41,11 +42,21 @@ class Budget:
         self.lock = threading.Lock()
         self.turns = 0
         self.code_runs = 0
+        self.run_limit = run_limit
+        self.max_turns = max_turns
+        self.max_code_runs = max_code_runs
 
     def left(self, phase):
         if self.open_ended:
             return float("inf")
-        return max(0, self.start + phase - self.clock())
+        return max(0, self.start + phase * self.run_limit / LIMIT - self.clock())
+
+    def within(self, phase, seconds):
+        """A phase deadline no more than seconds from now, in phase units."""
+        if self.open_ended:
+            return phase
+        scale = self.run_limit / LIMIT
+        return phase - max(0, self.left(phase) - seconds) / scale
 
     def wait(self, future, phase, *, timeout=125):
         # Bound a stalled request independently of total elapsed run time.
@@ -60,7 +71,7 @@ class Budget:
 
     def take_turn(self):
         with self.lock:
-            if self.stop() or self.left(EXPLORE) < 3 or (not self.open_ended and self.turns >= 17):
+            if self.stop() or self.left(EXPLORE) < 3 or (not self.open_ended and self.turns >= self.max_turns):
                 return False
             self.turns += 1
             return True
@@ -105,7 +116,8 @@ class TimedReview(AgentMiddleware):
             recent = [str([(t["name"], t["args"]) for t in m.tool_calls])
                       for m in request.messages if isinstance(m, AIMessage) and m.tool_calls][-3:]
             repeating = len(recent) == 3 and len(set(recent)) == 1
-            if repeating or (not budget.open_ended and turns >= 3):
+            turn_limit = 8 if budget.run_limit > LIMIT else 3
+            if repeating or (not budget.open_ended and turns >= turn_limit):
                 request = request.override(tools=[], tool_choice=None, messages=[*request.messages, HumanMessage(
                     "Return the engineering report now, as plain text. For each assigned canal give its C number, "
                     "kept/changed/uncertain, specific image evidence and outstanding uncertainty. No more tools.")])
@@ -124,7 +136,7 @@ class TimedReview(AgentMiddleware):
             if call["name"] == "execute":
                 budget.code_runs += 1
             if (budget.stop() or self.review.decision or budget.left(EXPLORE) <= 0
-                    or (not budget.open_ended and call["name"] == "execute" and budget.code_runs > 5)):
+                    or (not budget.open_ended and call["name"] == "execute" and budget.code_runs > budget.max_code_runs)):
                 return ToolMessage(content="Exploration limit reached. Return findings now.",
                                    tool_call_id=call["id"], name=call["name"])
         return handler(request)
