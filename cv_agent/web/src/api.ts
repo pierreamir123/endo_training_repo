@@ -132,7 +132,7 @@ export const sendFeedback = (id: string, verdict: "approve" | "correct", correct
     .then(json<{ message: string }>);
 
 export type Pt = [number, number];
-export type Doctor = { traces: { points: Pt[]; label: string }[]; pulpal: string; apical: string; notes: string };
+export type Doctor = { traces: { points: Pt[]; label: string; root?: string; canal_type?: string }[]; roots?: { name: string; root_type: string; canal_type: string; notes: string }[]; annotations?: Record<string, unknown>[]; pulpal: string; apical: string; notes: string };
 export type Status = { docker: boolean; llm: string; gemini: boolean };
 
 export const stopRun = (id: string) => fetch(`/api/cases/${id}/stop`, { method: "POST" }).then(json<{ stopping: boolean }>);

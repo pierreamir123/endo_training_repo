@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { temporal } from "zundo";
 import type { Doctor } from "./api";
 
-export const NO_RECORD: Doctor = { traces: [], pulpal: "", apical: "", notes: "" };
+export const NO_RECORD: Doctor = { traces: [], roots: [], annotations: [], pulpal: "", apical: "", notes: "" };
 
 /** the dentist's record, with undo/redo of every change (plain data snapshots, last 50) */
 export const useRec = create<{ rec: Doctor; setRec: (d: Doctor) => void }>()(

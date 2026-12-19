@@ -542,10 +542,21 @@ def status():
 class Trace(BaseModel):
     points: list[tuple[float, float]]
     label: str = ""
+    root: str = ""
+    canal_type: str = ""
+
+
+class RootAnnotation(BaseModel):
+    name: str = ""
+    root_type: str = ""
+    canal_type: str = ""
+    notes: str = ""
 
 
 class Doctor(BaseModel):
     traces: list[Trace] = []
+    roots: list[RootAnnotation] = []
+    annotations: list[dict] = []
     pulpal: str = ""
     apical: str = ""
     notes: str = ""
@@ -565,7 +576,7 @@ def save_doctor(cid: str, body: Doctor):
     if any(len(t.points) < 2 for t in body.traces):
         raise HTTPException(400, "a trace needs at least two points")
     edits = _edits(d)
-    if not (body.traces or body.pulpal or body.apical or body.notes.strip() or edits):
+    if not (body.traces or body.roots or body.annotations or body.pulpal or body.apical or body.notes.strip() or edits):
         raise HTTPException(400, "draw a canal, correct the mask or enter a diagnosis first")
     feedback.save_doctor(d, body.model_dump() | {"mask_edits": len(edits)})
     return {"message": f"Saved: {len(body.traces)} canal(s), the diagnosis" + (f" and the corrected mask ({len(edits)} edits)." if edits else ".")}

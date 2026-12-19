@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { init as csInit, RenderingEngine, Enums, utilities, type Types } from "@cornerstonejs/core";
+import { init as csInit, RenderingEngine, Enums, utilities, eventTarget, type Types } from "@cornerstonejs/core";
 import { init as dicomLoaderInit } from "@cornerstonejs/dicom-image-loader";
-import { init as toolsInit, addTool, ToolGroupManager, PanTool, ZoomTool, WindowLevelTool, Enums as ToolEnums } from "@cornerstonejs/tools";
+import { init as toolsInit, addTool, ToolGroupManager, PanTool, ZoomTool, WindowLevelTool, annotation, Enums as ToolEnums } from "@cornerstonejs/tools";
+import { ANNOTATION_TOOLS } from "./annotationTools";
 import { useDrag } from "@use-gesture/react";
 import { snapTrace, type Canal, type Stack, type EditEv, type Layer, type Meta, type ProbTrace, type Proposal, type Result } from "./api";
 import { splice } from "./store";
@@ -33,7 +34,7 @@ function setup() {
     csInit();
     dicomLoaderInit({ maxWebWorkers: 1 });
     toolsInit();
-    [PanTool, ZoomTool, WindowLevelTool].forEach((t) => addTool(t));
+    [PanTool, ZoomTool, WindowLevelTool, ...ANNOTATION_TOOLS.map(x => x.tool)].forEach((t) => addTool(t));
   })();
   return ready;
 }
@@ -78,6 +79,9 @@ type Props = {
   onMark?: (id: string) => void;
   cam?: { box: number[] | null; key: number } | null;  // a new key = move the camera to box (null = whole image)
   onUserCamera?: () => void;      // the dentist panned or zoomed
+  annotationTool?: string;
+  savedAnnotations?: Record<string, unknown>[];
+  onAnnotations?: (annotations: Record<string, unknown>[]) => void;
 };
 const K = 3; // a dragged handle re-snaps the stretch from K points before it to K points after it
 
@@ -103,13 +107,34 @@ function Paired({ id, p, fb }: { id: string; p: NonNullable<Canal["paired"]>; fb
   );
 }
 
-export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, segFile, showCanals, layer, opacity, onPick, doctor, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera }: Props) {
+export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, segFile, showCanals, layer, opacity, onPick, doctor, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera, annotationTool, savedAnnotations, onAnnotations }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const vpRef = useRef<Types.IStackViewport | null>(null);
   const imageId = useRef("");
   const [m, setM] = useState<string>("matrix(1 0 0 1 0 0)");
   const [hover, setHover] = useState<number | null>(null);
   const down = useRef<[number, number] | null>(null);
+  const toolRef = useRef(annotationTool);
+  const savedRef = useRef(savedAnnotations);
+  const onAnnotationsRef = useRef(onAnnotations);
+  const restoring = useRef(false);
+  toolRef.current = annotationTool;
+  savedRef.current = savedAnnotations;
+  onAnnotationsRef.current = onAnnotations;
+
+  const selectAnnotationTool = (name?: string) => {
+    const tg = ToolGroupManager.getToolGroup(TG);
+    if (!tg) return;
+    for (const item of ANNOTATION_TOOLS) tg.setToolPassive(item.tool.toolName);
+    if (name) {
+      tg.setToolPassive(PanTool.toolName);
+      tg.setToolActive(name, { bindings: [{ mouseButton: ToolEnums.MouseBindings.Primary }] });
+      tg.setToolActive(PanTool.toolName, { bindings: [{ mouseButton: ToolEnums.MouseBindings.Auxiliary }] });
+    } else {
+      tg.setToolActive(PanTool.toolName, { bindings: [{ mouseButton: ToolEnums.MouseBindings.Primary }, { mouseButton: ToolEnums.MouseBindings.Auxiliary }] });
+    }
+  };
+  useEffect(() => { selectAnnotationTool(annotationTool); }, [annotationTool]);
 
   // image -> canvas transform for the SVG layer, recomputed whenever the camera moves
   const sync = () => {
@@ -163,28 +188,53 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
       re.enableElement({ viewportId: VP, type: Enums.ViewportType.STACK, element, defaultOptions: { background: [0.02, 0.03, 0.05] } });
       const vp = re.getViewport(VP) as Types.IStackViewport;
       vpRef.current = vp;
-      imageId.current = `wadouri:${location.origin}/api/cases/${meta.id}/image.dcm`;
-      await vp.setStack([imageId.current]);
+      const nextImageId = `wadouri:${location.origin}/api/cases/${meta.id}/image.dcm`;
+      imageId.current = "";
+      await vp.setStack([nextImageId]);
+      if (!alive) return;
+      imageId.current = nextImageId;
       vp.render();
       const tg = ToolGroupManager.createToolGroup(TG)!;
-      [PanTool, ZoomTool, WindowLevelTool].forEach((t) => tg.addTool(t.toolName));
+      [PanTool, ZoomTool, WindowLevelTool, ...ANNOTATION_TOOLS.map(x => x.tool)].forEach((t) => tg.addTool(t.toolName));
       tg.addViewport(VP, RE);
       const B = ToolEnums.MouseBindings;
       tg.setToolActive(PanTool.toolName, { bindings: [{ mouseButton: B.Primary }, { mouseButton: B.Auxiliary }] });
       tg.setToolActive(WindowLevelTool.toolName, { bindings: [{ mouseButton: B.Primary, modifierKey: ToolEnums.KeyboardBindings.Shift }] });
       tg.setToolActive(ZoomTool.toolName, { bindings: [{ mouseButton: B.Secondary }, { mouseButton: B.Wheel }] });
+      restoring.current = true;
+      annotation.state.removeAllAnnotations();
+      for (const item of savedRef.current ?? []) {
+        try {
+          const restored = structuredClone(item) as unknown as Parameters<typeof annotation.state.addAnnotation>[0];
+          if (restored.metadata) restored.metadata.referencedImageId = imageId.current;
+          annotation.state.addAnnotation(restored, element);
+        }
+        catch (error) { console.warn("Could not restore annotation", error); }
+      }
+      selectAnnotationTool(toolRef.current);
+      restoring.current = false;
+      vp.render();
       element.addEventListener(Enums.Events.CAMERA_MODIFIED, sync);
       element.addEventListener(Enums.Events.IMAGE_RENDERED, sync);
       sync();
     })();
     const ro = new ResizeObserver(() => { const re = vpRef.current?.getRenderingEngine(); re?.resize(true, false); sync(); });
     ro.observe(element);
+    const changed = () => {
+      if (restoring.current) return;
+      const items = annotation.state.getAllAnnotations();
+      onAnnotationsRef.current?.(JSON.parse(JSON.stringify(items)));
+    };
+    const events = [ToolEnums.Events.ANNOTATION_COMPLETED, ToolEnums.Events.ANNOTATION_MODIFIED, ToolEnums.Events.ANNOTATION_REMOVED];
+    events.forEach(name => eventTarget.addEventListener(name, changed));
     return () => {
       alive = false;
+      events.forEach(name => eventTarget.removeEventListener(name, changed));
       ro.disconnect();
       ToolGroupManager.destroyToolGroup(TG);
       vpRef.current?.getRenderingEngine()?.destroy();
       vpRef.current = null;
+      imageId.current = "";
     };
   }, [meta?.id]);
 
@@ -236,6 +286,7 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
           down.current = null;
           // a click (not a pan/window drag) selects the tooth under the cursor
           if (e.button !== 0 || !d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) >= 4) return;
+          if (annotationTool) return;
           if (drawing) { const p = pixelAt(e); if (p) onPoint(p); return; }
           const id = toothAt(e);
           if (id != null) onPick(id, e.shiftKey || e.ctrlKey || e.metaKey);

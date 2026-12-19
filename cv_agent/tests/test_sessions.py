@@ -10,8 +10,10 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 import agent
+import feedback
 import server
 import sessions
+from PIL import Image
 
 
 def events(response):
@@ -34,6 +36,22 @@ class HistoryTest(unittest.TestCase):
         np.save(self.d / "teeth.npy", teeth)
         np.save(self.d / "mask.npy", teeth)
         self.assertEqual(self.client.post(self.url + "/select", json={"teeth": [1]}).status_code, 200)
+
+    def test_doctor_annotations_round_trip(self):
+        Image.new("L", (40, 40)).save(self.d / "image.png")
+        training = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(feedback, "TRAINING", training))
+        record = {
+            "traces": [{"points": [[1, 2], [3, 4]], "label": "C1", "root": "Mesial", "canal_type": "IV"}],
+            "roots": [{"name": "Mesial", "root_type": "Curved", "canal_type": "IV", "notes": "Review"}],
+            "annotations": [{"annotationUID": "test", "metadata": {"toolName": "Length"}, "data": {"handles": {"points": [[1, 2, 0], [3, 4, 0]]}}}],
+        }
+        self.assertEqual(self.client.post(self.url + "/doctor", json=record).status_code, 200)
+        saved = self.client.get("/api/doctor/" + self.d.name).json()
+        for key in record:
+            self.assertEqual(saved[key], record[key])
+        self.assertTrue((Path(training) / self.d.name / "doctor.json").exists())
+        self.assertEqual(self.client.post(self.url + "/doctor", json={"annotations": record["annotations"]}).status_code, 200)
 
     def test_canvas_interrupt(self):
         sessions.write(self.d / "meta.json", {"id":self.d.name, "mm_per_px":None, "width":40, "height":40})
