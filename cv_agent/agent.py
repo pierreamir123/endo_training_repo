@@ -333,7 +333,7 @@ def run_case(d, stop=None, ask_outline=None):
     orchestrator = Orchestrator(stop)
     budget = orchestrator.budget
     classification = background(lambda: classify(d))
-    sb = DockerSandbox(deadline=budget.start + budget.run_limit)
+    sb = DockerSandbox(deadline=None if budget.open_ended else budget.start + budget.run_limit)
     log = open(os.path.join(d, "transcript.jsonl"), "a", encoding="utf-8")
     try:
         yield {"type": "step", "kind": "output", "title": "Orchestrator budget", "lang": "",

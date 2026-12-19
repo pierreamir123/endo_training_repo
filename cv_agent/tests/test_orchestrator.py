@@ -42,12 +42,21 @@ class OrchestratorTests(unittest.TestCase):
         model.invoke.return_value = AIMessage('{"action":"approve","reason":"unknown"}')
         self.assertEqual(coordinator.supervisor(model, "outline", "test")["action"], "continue")
 
-    def test_code_execution_budget_is_enforced(self):
+    def test_agent_runs_have_no_code_or_turn_cap(self):
         coordinator = Orchestrator()
+        self.assertTrue(coordinator.budget.open_ended)
         review = SimpleNamespace(budget=coordinator.budget, decision=None)
         guard = TimedReview(review)
         request = SimpleNamespace(tool_call={"name": "execute", "id": "test"})
-        for _ in range(MAX_CODE_RUNS):
+        for _ in range(MAX_CODE_RUNS + 10):
+            self.assertEqual(guard.wrap_tool_call(request, lambda _: "ran"), "ran")
+        self.assertEqual(sum(coordinator.budget.take_turn() for _ in range(MAX_TURNS + 10)), MAX_TURNS + 10)
+
+    def test_capped_budget_still_enforces_code_runs(self):
+        budget = Budget(max_code_runs=2)
+        guard = TimedReview(SimpleNamespace(budget=budget, decision=None))
+        request = SimpleNamespace(tool_call={"name": "execute", "id": "test"})
+        for _ in range(2):
             self.assertEqual(guard.wrap_tool_call(request, lambda _: "ran"), "ran")
         rejected = guard.wrap_tool_call(request, lambda _: self.fail("Code ran past its limit"))
         self.assertIn("limit", rejected.content.lower())

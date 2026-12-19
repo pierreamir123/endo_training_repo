@@ -16,7 +16,9 @@ MAX_IDENTICAL_CALLS = 3
 
 class Orchestrator:
     def __init__(self, stop=None):
-        self.budget = Budget(stop, run_limit=RUN_LIMIT, max_turns=MAX_TURNS, max_code_runs=MAX_CODE_RUNS)
+        # no time, turn or code-run cap: the run ends when the agent is done or the dentist presses stop.
+        # The repeat / no-progress guards below still stop a stuck loop.
+        self.budget = Budget(stop, open_ended=True, run_limit=RUN_LIMIT, max_turns=MAX_TURNS, max_code_runs=MAX_CODE_RUNS)
         self.recent = deque(maxlen=MAX_STAGNANT_CALLS)
         self.stagnant = 0
 
@@ -51,9 +53,9 @@ class Orchestrator:
         try:
             options = {}
             if getattr(model, "model_name", "") == "deepseek/deepseek-v4.1-flash-1017":
-                options = {"max_completion_tokens": 1500, "extra_body": {"reasoning": {"effort": "low"}},
+                options = {"extra_body": {"reasoning": {"effort": "medium"}},
                            "response_format": {"type": "json_object"}}
-            reply = self.budget.wait(background(lambda: model.invoke([HumanMessage(content=prompt)], **options)), deadline, timeout=12)
+            reply = self.budget.wait(background(lambda: model.invoke([HumanMessage(content=prompt)], **options)), deadline, timeout=60)
             if not output_problem(reply):
                 data = json.loads(reply.text.strip())
                 if isinstance(data, dict) and data.get("action") in ("continue", "stop") and isinstance(data.get("reason"), str):

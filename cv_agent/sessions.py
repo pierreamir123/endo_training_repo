@@ -87,7 +87,7 @@ class Job:
         self.lines = []
         self.info = {"mode": mode, "started": int(time.time() * 1000)}
         self.limit = 600 if mode == "agent" else LIMIT
-        self.deadline = time.monotonic() + self.limit - 1
+        self.deadline = None if mode == "agent" else time.monotonic() + self.limit - 1  # agent runs: no time limit
 
         self.answer_ready = threading.Event()
         self.question = None

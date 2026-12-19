@@ -65,7 +65,7 @@ def nvidia_model(public):
     if not os.environ.get("NVIDIA_API_KEY"):
         raise RuntimeError("NVIDIA_API_KEY is missing from .env")
     return ToolArgsChat(base_url="https://integrate.api.nvidia.com/v1", api_key=os.environ["NVIDIA_API_KEY"],
-                    model=name, temperature=0.2, timeout=100, max_retries=0, max_tokens=8000)
+                    model=name, temperature=0.2, timeout=100, max_retries=0)
 
 
 def openrouter_model():
@@ -80,12 +80,12 @@ def openrouter_model():
     if not os.environ.get("OPENROUTER_API_KEY"):
         raise RuntimeError("REVIEW_MODEL is an OpenRouter model but OPENROUTER_API_KEY is missing from .env")
     return ToolArgsChat(base_url="https://openrouter.ai/api/v1", api_key=os.environ["OPENROUTER_API_KEY"],
-                    model=name, temperature=0.2, timeout=100, max_retries=0, max_tokens=8000)
+                    model=name, temperature=0.2, timeout=100, max_retries=0)
 
 
 def chat_model():
     load_env()
     if os.environ.get("MODAL_API_URL"):  # Modal Model API (hosted, no GPU of ours): e.g. zai-org/GLM-5.4, vision, token = ID.SECRET
         return ToolArgsChat(base_url=os.environ["MODAL_API_URL"], api_key=os.environ["MODAL_API_KEY"],
-                            model=os.environ["MODAL_API_MODEL"], temperature=0.2, timeout=100, max_retries=0, max_tokens=8000)
+                            model=os.environ["MODAL_API_MODEL"], temperature=0.2, timeout=100, max_retries=0)
     raise RuntimeError("No reviewer model: set REVIEW_MODEL=claude-opus-5-5 (+ ANTHROPIC_API_KEY), an OpenRouter id, or MODAL_API_URL in .env")
