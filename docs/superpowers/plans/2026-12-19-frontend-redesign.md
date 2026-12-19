@@ -78,7 +78,8 @@
 - [x] Connect Edit to the existing class selector, manual region drawing, smart-region refinement, apply and undo flows. Show the active class and preview before applying, preserve other labels including pulp unless explicitly painted, and clearly distinguish per-edit undo from the existing global reset. Do not promise independent region editing until the underlying mask representation supports it.
 - [ ] Verify popover placement near viewport edges, keyboard focus, overlapping masks, safe cancellation, mask edit persistence and undo. Confirm that selecting or editing a mask does not accidentally activate a canvas annotation tool.
 - [x] Extract clinician record and diagnosis controls into an annotation inspector. Support multiple canals per root, root morphology, canal configuration and explicit uncertain values. Keep edited trace metadata when geometry changes.
-- [ ] Extract agent activity, evidence and candidate findings into an analysis inspector. Selecting a finding focuses it; distinguish proposals, accepted edits and incomplete review.
+- [x] Extract candidate findings, evidence, and clinician feedback into a dedicated `FindingsPanel`. Selecting a finding focuses the corresponding X-ray region; the panel labels incomplete and provisional review states.
+- [ ] Extract agent activity, replay controls, and supervisor progress from `App.tsx` into the analysis inspector.
 - [x] Expose layer visibility, opacity, mask source and calibration status. Show a concise status and recovery action for upload, model and save errors.
 - [ ] Verify trace editing, multi-canal root records, clinician save, uncertainty display and review states against actual API data.
 
@@ -96,4 +97,4 @@ The preferred stack placement and target desktop resolutions are not yet confirm
 
 ## Handoff boundary
 
-The workspace, shared tools, annotation metadata and clinician inspector are implemented. Remaining unchecked items are outstanding engineering verification or rollout work, including independent annotation/mask interaction tests, the extracted analysis inspector, Python session tests, fuller browser workflows, and endodontist review. Do not describe this as clinically validated until that review occurs.
+The workspace, shared tools, annotation metadata, clinician inspector, and candidate findings panel are implemented. Remaining unchecked items are outstanding engineering verification or rollout work, including agent activity extraction, independent annotation/mask interaction tests, Python session tests, fuller browser workflows, and endodontist review. Do not describe this as clinically validated until that review occurs.

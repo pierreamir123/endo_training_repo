@@ -19,6 +19,7 @@ Updated: 2026-12-19
 - Image marks can be selected and focused, renamed, linked to a tooth/root/canal, reviewed individually, hidden/shown, deleted, and restored with undo. Mask regions remain a separate workflow.
 - Mask options include source, visibility, opacity, and edit navigation; the popover closes on outside click or Escape. Existing manual/SAM correction and per-edit undo remain available.
 - Clinician records support multiple canal traces, root morphology, canal configuration, and explicit uncertain values. Measurement tools warn when spacing is unavailable.
+- Candidate findings, supporting evidence, and clinician feedback are extracted into `cv_agent/web/src/workspace/FindingsPanel.tsx`; selecting a finding continues to focus the shared viewer.
 
 ## Verification and remaining rollout checks
 
@@ -31,7 +32,7 @@ Updated: 2026-12-19
 
 ## Known technical follow-up
 
-- `App.tsx` still composes analysis activity and findings alongside the shared shell; a larger extraction into a dedicated analysis inspector remains useful after live behavior can be checked.
+- `App.tsx` still composes agent activity, step replay, and supervisor progress alongside the shared shell. Those controls remain the next analysis-inspector extraction.
 - The production bundle still exceeds Vite's 500 kB chunk warning because Cornerstone codecs are bundled together. This does not fail the build, but code splitting should be considered separately.
 - Verify annotation delete/undo, cross-case restore, narrow-screen layout, and mask popup positioning in a browser with a reachable case service.
 
