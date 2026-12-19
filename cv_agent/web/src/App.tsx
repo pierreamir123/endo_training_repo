@@ -586,7 +586,11 @@ export default function App() {
               <Viewer meta={meta} selected={picked} outlines={contours?.outlines ?? outlines} pulp={contours?.pulp ?? pulp} result={showCanals ? result : null} showSeg={showSeg} maskOpacity={maskOpacity} segFile={segUrl} showCanals={showCanals}
                 annotationTool={!question && !drawing && !region && !adjust ? annotationTool : ""}
                 savedAnnotations={rec.annotations ?? []}
-                onAnnotations={(annotations) => { const current = useRec.getState().rec; useRec.getState().setRec({ ...current, annotations }); }}
+                onAnnotations={(annotations) => {
+                  const current = useRec.getState().rec;
+                  const previous = new Map((current.annotations ?? []).filter(item => item.annotationUID).map(item => [String(item.annotationUID), item]));
+                  useRec.getState().setRec({ ...current, annotations: annotations.map(item => ({ ...previous.get(String(item.annotationUID ?? "")), ...item })) });
+                }}
                 stack={stackSel != null ? stacks[stackSel] : null} layer={layer} opacity={question && overlay === "apex" ? 1 : opacity} onPick={(id, mod) => onPick(id, mod || multi)}
                 cam={cam} onUserCamera={() => setFollow(false)}
                 focus={onFindings ? (fsel?.box ? { box: fsel.box, label: fsel.title } : null) : focused}
