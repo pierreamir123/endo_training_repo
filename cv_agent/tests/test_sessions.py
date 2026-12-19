@@ -44,7 +44,10 @@ class HistoryTest(unittest.TestCase):
         record = {
             "traces": [{"points": [[1, 2], [3, 4]], "label": "C1", "root": "Mesial", "canal_type": "IV"}],
             "roots": [{"name": "Mesial", "root_type": "Curved", "canal_type": "IV", "notes": "Review"}],
-            "annotations": [{"annotationUID": "test", "metadata": {"toolName": "Length"}, "data": {"handles": {"points": [[1, 2, 0], [3, 4, 0]]}}}],
+            "annotations": [
+                {"annotationUID": "legacy", "metadata": {"toolName": "Length"}, "data": {"handles": {"points": [[1, 2, 0], [3, 4, 0]]}}},
+                {"version": 1, "recordId": "cornerstone:test", "annotationUID": "test", "type": "ArrowAnnotate", "source": "clinician", "label": "MB orifice", "tooth": 36, "root": "Mesial", "canal": "MB", "visible": False, "reviewState": "uncertain", "metadata": {"toolName": "ArrowAnnotate"}, "data": {"handles": {"points": [[5, 6, 0], [7, 8, 0]]}}, "extension": {"preserve": True}},
+            ],
         }
         self.assertEqual(self.client.post(self.url + "/doctor", json=record).status_code, 200)
         saved = self.client.get("/api/doctor/" + self.d.name).json()

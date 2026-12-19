@@ -81,6 +81,7 @@ type Props = {
   cam?: { box: number[] | null; key: number } | null;  // a new key = move the camera to box (null = whole image)
   onUserCamera?: () => void;      // the dentist panned or zoomed
   annotationTool?: string;
+  focusAnnotationUID?: string | null;
   savedAnnotations?: Record<string, unknown>[];
   onAnnotations?: (annotations: Record<string, unknown>[]) => void;
 };
@@ -108,7 +109,7 @@ function Paired({ id, p, fb }: { id: string; p: NonNullable<Canal["paired"]>; fb
   );
 }
 
-export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, maskOpacity = 0.65, segFile, showCanals, layer, opacity, onPick, doctor, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera, annotationTool, savedAnnotations, onAnnotations }: Props) {
+export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, maskOpacity = 0.65, segFile, showCanals, layer, opacity, onPick, doctor, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera, annotationTool, focusAnnotationUID, savedAnnotations, onAnnotations }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const vpRef = useRef<Types.IStackViewport | null>(null);
   const imageId = useRef("");
@@ -265,6 +266,24 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
     step();
     return () => cancelAnimationFrame(raf);
   }, [cam?.key]);
+
+  useEffect(() => {
+    const vp = vpRef.current, iid = imageId.current;
+    if (!focusAnnotationUID || !vp || !meta || !iid) return;
+    const item = annotation.state.getAnnotation(focusAnnotationUID);
+    const points = item?.data.handles?.points ?? item?.data.contour?.polyline ?? [];
+    const pixels = points.map(point => utilities.worldToImageCoords(iid, point)).filter((point): point is [number, number] => !!point);
+    if (!pixels.length) return;
+    const xs = pixels.map(point => point[0]), ys = pixels.map(point => point[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const zoom = Math.min(5, Math.max(1, Math.min(meta.width / Math.max(1, x1 - x0), meta.height / Math.max(1, y1 - y0)) / 1.8));
+    const center = utilities.imageToWorldCoords(iid, [(x0 + x1) / 2, (y0 + y1) / 2]);
+    if (!center) return;
+    const camera = vp.getCamera();
+    vp.setCamera({ focalPoint: center, position: camera.position!.map((value, index) => center[index] + value - camera.focalPoint![index]) as Types.Point3,
+      parallelScale: camera.parallelScale! / zoom });
+    vp.render();
+  }, [focusAnnotationUID, meta?.id]);
 
   const fb = (meta?.width ?? 1000) / 60; // marker size in image px
   const ui = 12 / (parseFloat(m.slice(7)) || 1); // 12 screen px in image px: agent markers keep their size at any zoom

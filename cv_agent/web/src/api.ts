@@ -132,7 +132,35 @@ export const sendFeedback = (id: string, verdict: "approve" | "correct", correct
     .then(json<{ message: string }>);
 
 export type Pt = [number, number];
-export type Doctor = { traces: { points: Pt[]; label: string; root?: string; canal_type?: string }[]; roots?: { name: string; root_type: string; canal_type: string; notes: string }[]; annotations?: Record<string, unknown>[]; pulpal: string; apical: string; notes: string };
+export type AnnotationReviewState = "unreviewed" | "reviewed" | "uncertain";
+export type ImageAnnotation = Record<string, unknown> & {
+  version?: 1; recordId?: string; annotationUID?: string; type?: string; source?: "clinician" | "agent";
+  label?: string; tooth?: number | string | null; root?: string | null; canal?: string | null; visible?: boolean; reviewState?: AnnotationReviewState;
+};
+export function reconcileAnnotations(items: Record<string, unknown>[], existing: ImageAnnotation[] = []): ImageAnnotation[] {
+  const byUID = new Map(existing.filter(a => a.annotationUID).map(a => [String(a.annotationUID), a]));
+  return items.map((item, index) => {
+    const uid = item.annotationUID ? String(item.annotationUID) : undefined;
+    const prior = uid ? byUID.get(uid) : undefined;
+    const merged = { ...prior, ...item } as ImageAnnotation;
+    const name = String((merged.metadata as Record<string, unknown> | undefined)?.toolName ?? "Image mark");
+    const reviewState: AnnotationReviewState = prior?.reviewState ?? (merged.reviewState as AnnotationReviewState | undefined) ?? "unreviewed";
+    return {
+      ...merged,
+      version: 1,
+      recordId: prior?.recordId ?? (uid ? `cornerstone:${uid}` : `legacy:${index}`),
+      annotationUID: uid ?? merged.annotationUID,
+      type: prior?.type ?? merged.type ?? name,
+      source: prior?.source ?? merged.source ?? "clinician",
+      label: prior?.label ?? merged.label ?? "",
+      root: prior?.root ?? merged.root ?? null,
+      canal: prior?.canal ?? merged.canal ?? null,
+      visible: prior?.visible ?? merged.visible ?? true,
+      reviewState,
+    };
+  });
+}
+export type Doctor = { traces: { points: Pt[]; label: string; root?: string; canal_type?: string }[]; roots?: { name: string; root_type: string; canal_type: string; notes: string }[]; annotations?: ImageAnnotation[]; pulpal: string; apical: string; notes: string };
 export type Status = { docker: boolean; llm: string; gemini: boolean };
 
 export const stopRun = (id: string) => fetch(`/api/cases/${id}/stop`, { method: "POST" }).then(json<{ stopping: boolean }>);

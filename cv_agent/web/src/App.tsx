@@ -5,14 +5,17 @@ import CodeRuns from "./CodeRuns";
 
 const CODE = new Set(["execute", "write_file", "edit_file"]);  // code output is drawn only when the code says so (PLOT lines)
 import { itemBox, plotOf } from "./plot";
-import { answerOutline, type OutlineQuestion, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, samMask, saveDoctor, select, undoMask, sendFeedback, upload, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
+import { answerOutline, type OutlineQuestion, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, samMask, select, undoMask, sendFeedback, upload, reconcileAnnotations, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
 import { history, useRec } from "./store";
 import ToothChart from "./ToothChart";
 import ToolGroup from "./ToolGroup";
 import { ANNOTATION_TOOLS } from "./annotationTools";
-import { annotation } from "@cornerstonejs/tools";
 import { findings as buildFindings, frames as buildFrames, type Finding, type Timed } from "./frames";
 import { StatusBar, StepList, Strip, Thumb } from "./Activity";
+import CanvasToolRail from "./workspace/CanvasToolRail";
+import WorkflowStack from "./workspace/WorkflowStack";
+import ModeChooser from "./workspace/ModeChooser";
+import { DoctorPanel, type MaskTool } from "./workspace/DoctorPanel";
 
 const METHOD_NAMES: Record<string, string> = {
   mask: "segmentation", profile: "intensity profile", ridge: "Hessian ridge", tophat: "black top-hat", minpath: "minimal path", apex: "Apex filter",
@@ -37,153 +40,6 @@ function ServerStatus() {
       <span className={s.docker ? "ok" : "bad"}>Docker {s.docker ? "running" : "stopped"}</span>
       <span className={s.llm ? "ok" : "bad"} title="the endodontist agent's model, set by REVIEW_MODEL in .env">Endodontist {s.llm || "not set"}</span>
       <span className={s.gemini ? "ok" : "idle"} title="Gemini sees public dataset images, and a patient case only when you tick the consent box for it">Gemini {s.gemini ? "key set" : "no key"}</span>
-    </div>
-  );
-}
-
-const PULPAL = ["Normal pulp", "Reversible pulpitis", "Symptomatic irreversible pulpitis", "Asymptomatic irreversible pulpitis",
-  "Pulp necrosis", "Previously treated", "Previously initiated therapy"];
-const APICAL = ["Normal apical tissues", "Symptomatic apical periodontitis", "Asymptomatic apical periodontitis",
-  "Acute apical abscess", "Chronic apical abscess", "Condensing osteitis"];
-
-type DoctorProps = { id: string; rec: Doctor; setRec: (d: Doctor) => void; draft: Pt[]; setDraft: (p: Pt[]) => void; drawing: boolean; setDrawing: (b: boolean) => void; mask: MaskTool; adjust: boolean; setAdjust: (b: boolean) => void; annotationMode: boolean; tool: string; setTool: (name: string) => void; calibrated: boolean };
-
-type MaskTool = { region: boolean; setRegion: (b: boolean) => void; label: number; setLabel: (n: number) => void; edits: number; names: string[]; apply: () => void; undo: () => void; reset: () => void; smart: boolean; neg: boolean; setNeg: (b: boolean) => void; start: (smart: boolean) => void; npts: number };
-
-/** the dentist's own canals (clicked on the X-ray) and diagnosis */
-function DoctorPanel({ id, rec, setRec, draft, setDraft, drawing, setDrawing, mask, adjust, setAdjust, annotationMode, tool, setTool, calibrated }: DoctorProps) {
-  const [sent, setSent] = useState("");
-  const edit = (d: Partial<Doctor>) => { setSent(""); setRec({ ...rec, ...d }); };
-  const finish = () => {
-    if (draft.length >= 2) edit({ traces: [...rec.traces, { points: draft, label: "" }] });
-    setDraft([]);
-  };
-  async function save() {
-    try { setSent((await saveDoctor(id, rec)).message); } catch (e) { setSent(String((e as Error).message)); }
-  }
-  return (
-    <div className="findings doctor">
-      {annotationMode && <div className="block annotation-tools">
-        <h4>Annotation tools</h4>
-        <p className="annotation-warning">Measurements are reference values and require clinical verification. Image marks and root records are saved separately.</p>
-        <p className="dimnote">Choose a tool and draw on the X-ray. Use middle-drag to pan and right-drag or the wheel to zoom. Save below when finished.</p>
-        {!calibrated && <p className="annotation-warning" role="status">Pixel spacing is unavailable. Length tools are disabled, and measurements shown by outline tools are not calibrated.</p>}
-        <button className={!tool ? "primary" : "ghost"} aria-pressed={!tool} onClick={() => setTool("")}>Select tooth / pan</button>
-        {(["Measure", "Outline", "Mark"] as const).map(group => <fieldset className="annotation-set" key={group}><legend>{group}</legend><div>
-          {ANNOTATION_TOOLS.filter(item => item.group === group).map(item => <button key={item.tool.toolName} type="button" aria-pressed={tool === item.tool.toolName} className={tool === item.tool.toolName ? "primary" : "ghost"}
-            disabled={drawing || mask.region || (item.calibrated && !calibrated)} onClick={() => setTool(tool === item.tool.toolName ? "" : item.tool.toolName)}>{item.label}</button>)}
-        </div></fieldset>)}
-        <p className="dimnote">{(rec.annotations ?? []).length} Cornerstone annotation(s) in this case. Use Erase annotation to remove one.</p>
-        {(rec.annotations ?? []).length > 0 && <div className="annotation-list" aria-label="Individual image annotations">
-          {(rec.annotations ?? []).map((item, index) => {
-            const uid = String(item.annotationUID ?? index);
-            const toolName = String((item.metadata as Record<string, unknown> | undefined)?.toolName ?? "Image mark");
-            const visible = item.visible !== false;
-            return <div className="annotation-item" key={uid}>
-              <div className="annotation-item-details">
-                <strong>{toolName}</strong>
-                <input aria-label={`Label ${toolName}`} placeholder={`Annotation ${index + 1}`} value={String(item.label ?? "")} onChange={e => edit({ annotations: (rec.annotations ?? []).map((a, i) => i === index ? { ...a, label: e.target.value } : a) })} />
-                <select aria-label={`Root association for ${toolName}`} value={String(item.root ?? "")} onChange={e => edit({ annotations: (rec.annotations ?? []).map((a, i) => i === index ? { ...a, root: e.target.value || null } : a) })}>
-                  <option value="">Unassigned root</option>
-                  {(rec.roots ?? []).map((root, i) => <option key={`${root.name}-${i}`} value={root.name || `Root ${i + 1}`}>{root.name || `Root ${i + 1}`}</option>)}
-                </select>
-              </div>
-              <button type="button" className="ghost" aria-label={`Select ${toolName}`} disabled={!item.annotationUID} onClick={() => {
-                if (item.annotationUID) annotation.selection.setAnnotationSelected(uid);
-              }}>Select</button>
-              <button type="button" className="ghost" aria-label={`${visible ? "Hide" : "Show"} ${toolName}`} onClick={() => {
-                if (item.annotationUID) annotation.visibility.setAnnotationVisibility(uid, !visible);
-                edit({ annotations: (rec.annotations ?? []).map((a, i) => i === index ? { ...a, visible: !visible } : a) });
-              }}>{visible ? "Hide" : "Show"}</button>
-              <button type="button" className="ghost" aria-label={`Delete ${toolName}`} onClick={() => {
-                if (item.annotationUID) annotation.state.removeAnnotation(uid);
-                edit({ annotations: (rec.annotations ?? []).filter((_, i) => i !== index) });
-              }}>Delete</button>
-            </div>;
-          })}
-        </div>}
-      </div>}
-      <div className="block">
-        <h4>Correct the segmentation</h4>
-        <p className="dimnote">Pick what the region really is, press Draw region, click around it (3 or more points), then Apply. The tooth list is rebuilt, so select the tooth again afterwards.</p>
-        <div className="row">
-          <select aria-label="class to paint" value={mask.label} disabled={mask.region} onChange={(e) => mask.setLabel(Number(e.target.value))}>
-            {mask.names.map((n, i) => <option key={n} value={i}>{n}</option>)}
-          </select>
-          {!mask.region ? <>
-            <button className="ghost" disabled={drawing} onClick={() => { setTool(""); setDraft([]); mask.start(true); }} title="Click inside the region; SAM 2.1 outlines it. Add clicks to refine.">Smart region (AI)</button>
-            <button className="ghost" disabled={drawing} onClick={() => { setTool(""); setDraft([]); mask.start(false); }}>Draw region</button></> : (
-            <>
-              <button className="primary" disabled={draft.length < 3} onClick={mask.apply}>Apply</button>
-              {mask.smart ? <button className={mask.neg ? "primary" : "ghost"} onClick={() => mask.setNeg(!mask.neg)} title="Next click marks what is NOT part of the region">{mask.neg ? "Clicking: exclude" : "Clicking: include"} ({mask.npts})</button>
-                : <button className="ghost" disabled={!draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo point</button>}
-              <button className="ghost" onClick={() => { setDraft([]); mask.setRegion(false); }}>Cancel</button>
-            </>
-          )}
-        </div>
-        {mask.edits > 0 && (
-          <div className="row">
-            <span>{mask.edits} correction{mask.edits > 1 ? "s" : ""}</span>
-            <button className="link" onClick={mask.undo}>undo last</button>
-            <button className="link" onClick={mask.reset}>reset all</button>
-          </div>
-        )}
-      </div>
-      <div className="block">
-        <h4>Your canal tracing</h4>
-        <p className="dimnote">Press Draw, then click along the canal from orifice to apex. Press Finish for each canal.</p>
-        <div className="row">
-          {!drawing ? <button className="ghost" disabled={mask.region} onClick={() => { setTool(""); setDrawing(true); }}>Draw canal</button> : (
-            <>
-              <button className="primary" disabled={draft.length < 2} onClick={finish}>Finish canal</button>
-              <button className="ghost" disabled={!draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo point</button>
-              <button className="ghost" onClick={() => { setDraft([]); setDrawing(false); }}>Stop drawing</button>
-            </>
-          )}
-        </div>
-        <div className="row">
-          <button className={adjust ? "primary" : "ghost"} disabled={drawing || mask.region} onClick={() => setAdjust(!adjust)}
-            title="Drag the white handles on a trace: the line between them follows the darkest path. The result is saved as your own trace.">
-            {adjust ? "Done adjusting" : "Adjust traces"}</button>
-          <button className="link" onClick={() => history().undo()}>undo</button>
-          <button className="link" onClick={() => history().redo()}>redo</button>
-        </div>
-        {rec.traces.map((t, i) => (
-          <div className="trace-record" key={i}><div className="row">
-            <b>D{i + 1}</b>
-            <input placeholder="name, e.g. MB" aria-label={`name of canal D${i + 1}`} value={t.label}
-              onChange={(e) => edit({ traces: rec.traces.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
-            <button className="link" onClick={() => edit({ traces: rec.traces.filter((_, j) => j !== i) })}>delete</button>
-          </div><div className="row"><input placeholder="Root, e.g. mesial" aria-label={`root of canal D${i + 1}`} value={t.root ?? ""}
-              onChange={e => edit({ traces: rec.traces.map((x, j) => j === i ? { ...x, root: e.target.value } : x) })} />
-            <input placeholder="Canal type, e.g. MB" aria-label={`type of canal D${i + 1}`} value={t.canal_type ?? ""}
-              onChange={e => edit({ traces: rec.traces.map((x, j) => j === i ? { ...x, canal_type: e.target.value } : x) })} /></div></div>
-        ))}
-      </div>
-      {annotationMode && <div className="block"><h4>Root and canal types</h4><p className="dimnote">Document the clinician's interpretation for each root. Canal configuration is optional.</p>
-        {(rec.roots ?? []).map((root, i) => <div className="root-record" key={i}>
-          <div className="row"><input aria-label={`Root ${i+1} name`} placeholder="Root name" value={root.name} onChange={e => edit({ roots: (rec.roots ?? []).map((x,j) => j===i ? {...x,name:e.target.value} : x) })} />
-          <button className="link" onClick={() => edit({roots:(rec.roots ?? []).filter((_,j) => j!==i)})}>Remove</button></div>
-          <input aria-label={`Root ${i+1} type`} placeholder="Root type or morphology" value={root.root_type} onChange={e => edit({roots:(rec.roots ?? []).map((x,j) => j===i ? {...x,root_type:e.target.value} : x)})} />
-          <select aria-label={`Root ${i+1} canal configuration`} value={root.canal_type} onChange={e => edit({roots:(rec.roots ?? []).map((x,j) => j===i ? {...x,canal_type:e.target.value} : x)})}>
-            <option value="">Canal configuration — unspecified</option>{["I","II","III","IV","V","VI","VII","VIII"].map(v => <option key={v} value={v}>Vertucci {v}</option>)}<option value="other">Other / complex</option><option value="uncertain">Uncertain</option>
-          </select>
-          <input aria-label={`Root ${i+1} notes`} placeholder="Notes (optional)" value={root.notes} onChange={e => edit({roots:(rec.roots ?? []).map((x,j) => j===i ? {...x,notes:e.target.value} : x)})} />
-        </div>)}
-        <button className="ghost" onClick={() => edit({roots:[...(rec.roots ?? []), {name:"",root_type:"",canal_type:"",notes:""}]})}>Add root</button>
-      </div>}
-      <div className="block">
-        <h4>Your diagnosis</h4>
-        <select aria-label="pulpal diagnosis" value={rec.pulpal} onChange={(e) => edit({ pulpal: e.target.value })}>
-          <option value="">Pulpal diagnosis…</option>{PULPAL.map((x) => <option key={x}>{x}</option>)}
-        </select>
-        <select aria-label="apical diagnosis" value={rec.apical} onChange={(e) => edit({ apical: e.target.value })}>
-          <option value="">Apical diagnosis…</option>{APICAL.map((x) => <option key={x}>{x}</option>)}
-        </select>
-        <textarea placeholder="Clinical findings, tests, notes" value={rec.notes} onChange={(e) => edit({ notes: e.target.value })} />
-        <button className="primary" onClick={save}>Save corrections, tracing and diagnosis</button>
-        {sent && <div className="sent">{sent}</div>}
-      </div>
     </div>
   );
 }
@@ -240,6 +96,9 @@ export default function App() {
   const [final, setFinal] = useState<{ result: Result | null; run_id?: string; script: string; search_log: string; plan?: string } | null>(null);
   const [tab, setTab] = useState<"agent" | "findings" | "doctor">(() => sessionStorage.getItem("endo-mode") === "annotation" ? "doctor" : "agent");
   const { rec, setRec } = useRec();
+  const [savedDoctorValue, setSavedDoctorValue] = useState(JSON.stringify(useRec.getState().rec));
+  const doctorDirty = JSON.stringify(rec) !== savedDoctorValue;
+  const allowConfirmedNavigation = useRef(false);
   const [ghost, setGhost] = useState<Proposal | null>(null);          // what the AI is about to try
   const [aiEdits, setEditLog] = useState<(EditEv & { n: number; attempt: number })[]>([]);  // what each AI edit did
   const [stacks, setStacks] = useState<Stack[]>([]);                   // filter stacks the agent ran
@@ -266,7 +125,22 @@ export default function App() {
   const [segFile, setSegFile] = useState("auto");
   const [maskCheck, setMaskCheck] = useState<MaskReview | null>(null);
   const [showCanals, setShowCanals] = useState(true);
+  const [focusAnnotationUID, setFocusAnnotationUID] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const maskPopoverRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const closeOnOutside = (event: PointerEvent) => {
+      const popover = maskPopoverRef.current;
+      if (popover?.open && !popover.contains(event.target as Node)) popover.open = false;
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && maskPopoverRef.current?.open) { maskPopoverRef.current.open = false; event.stopPropagation(); }
+    };
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape, true);
+    return () => { document.removeEventListener("pointerdown", closeOnOutside); document.removeEventListener("keydown", closeOnEscape, true); };
+  }, []);
 
   const cycles = useMemo(() => {
     const items: { label: string; code?: string; outcome?: string }[] = [];
@@ -331,11 +205,25 @@ export default function App() {
   useEffect(refreshHistory, [meta?.id, phase]);
 
   useEffect(() => {
+    if (!doctorDirty) return;
+    const warn = (event: BeforeUnloadEvent) => { if (allowConfirmedNavigation.current) return; event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [doctorDirty]);
+
+  function openHistoryCase(id: string) {
+    if (!id) return;
+    if (doctorDirty && !window.confirm("This case has unsaved annotation changes. Leave without saving?")) return;
+    allowConfirmedNavigation.current = true;
+    location.assign(`?case=${id}`);
+  }
+
+  useEffect(() => {
     const id = new URLSearchParams(location.search).get("case");
     if (!id) return;
     setPhase("uploading");
     reopen(id).then(async (c) => {
-      setMeta(c.meta); setRec(c.doctor); history().clear(); setEdits(c.edits);
+      setMeta(c.meta); setRec(c.doctor); setSavedDoctorValue(JSON.stringify(c.doctor)); history().clear(); setEdits(c.edits);
       setFdi(c.fdi); setProj(c.projection);
       if (c.selection) {
         setPicked(c.selection.teeth); setOutlines(c.selection.outlines); setPulp(c.selection.pulp_outlines);
@@ -367,11 +255,16 @@ export default function App() {
 
   async function onFile(f: File | undefined) {
     if (!f || busy || phase === "uploading" || phase === "running") return;
+    if (doctorDirty && !window.confirm("This case has unsaved annotation changes. Open another X-ray without saving?")) {
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
     setPhase("uploading"); setMsg("Reading and segmenting...");
     try {
       const m = await upload(f);
+      allowConfirmedNavigation.current = true;
       location.assign(`?case=${m.id}`);
-    } catch (e) { failed(e as Error); }
+    } catch (e) { allowConfirmedNavigation.current = false; failed(e as Error); }
   }
 
   async function onPick(id: number, shift: boolean) {
@@ -506,39 +399,29 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!mode || !meta || drawing || region || question || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target?.tagName ?? "")) return;
-      const keys: Record<string, string> = { l: "Length", a: "Angle", r: "Rectangle", o: "Ellipse", c: "Circle", f: "Freehand", s: "Spline", w: "Livewire", p: "Pixel probe", n: "Arrow and note", e: "Erase annotation" };
+      if (!mode || !meta || drawing || region || question || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY)$/.test(target?.tagName ?? "") || target?.closest("[role='dialog']")) return;
       if (e.key.toLowerCase() === "v") { setAnnotationTool(""); return; }
-      const item = ANNOTATION_TOOLS.find(x => x.label === keys[e.key.toLowerCase()]);
+      const item = ANNOTATION_TOOLS.find(x => x.shortcut?.toLowerCase() === e.key.toLowerCase());
       if (!item || (item.calibrated && !meta.mm_per_px)) return;
-      e.preventDefault(); setAnnotationTool(item.tool.toolName); setView("xray"); setAdjust(false);
+      e.preventDefault(); setAnnotationTool(current => current === item.tool.toolName ? "" : item.tool.toolName); setView("xray"); setAdjust(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [mode, meta, drawing, region, question]);
 
-  if (!mode) return <main className="mode-page"><div className="mode-shell">
-    <div className="mode-brand"><span className="dot" /> ENDO CANAL</div>
-    <p className="mode-eyebrow">X-RAY WORKSPACE</p><h1>How would you like to work?</h1>
-    <p className="mode-intro">Choose a workspace for the selected tooth. You can switch modes later.</p>
-    <div className="mode-grid">
-      <button className="mode-card" onClick={() => { sessionStorage.setItem("endo-mode", "analysis"); setMode("analysis"); setTab("agent"); }}>
-        <span className="mode-icon" aria-hidden="true">⌁</span><span className="mode-card-title">Analysis mode <b>→</b></span><span>Review a selected tooth with the canal analysis agent, evidence and findings.</span><small>AGENT-ASSISTED REVIEW</small>
-      </button>
-      <button className="mode-card" onClick={() => { sessionStorage.setItem("endo-mode", "annotation"); setMode("annotation"); setTab("doctor"); }}>
-        <span className="mode-icon" aria-hidden="true">✎</span><span className="mode-card-title">Annotation mode <b>→</b></span><span>Trace canals, mark root types and use image annotation tools.</span><small>CLINICIAN WORKSPACE</small>
-      </button>
-    </div><p className="mode-foot">Local case history stays available in both workspaces.</p>
-  </div></main>;
+  if (!mode) return <ModeChooser onChoose={next => { sessionStorage.setItem("endo-mode", next); setMode(next); setTab(next === "analysis" ? "agent" : "doctor"); }} />;
   return (
     <div className="app">
       <header>
         <div className="brand"><span className="dot" />Endo<b>Canal</b> agent</div>
         <div className="case">{meta ? `${meta.width}×${meta.height}px · ${meta.mm_per_px ? `${meta.mm_per_px} mm/px` : "no pixel spacing"}` : "No study loaded"}</div>
-        <button className="ghost" disabled={busy || phase === "running" || drawing || region} onClick={() => { setAnnotationTool(""); setMode(null); }}>Switch mode</button>
+        <button className="ghost" disabled={busy || phase === "running" || drawing || region || question !== null} onClick={() => {
+          const next = mode === "analysis" ? "annotation" : "analysis";
+          sessionStorage.setItem("endo-mode", next); setMode(next); setTab(next === "analysis" ? "agent" : "doctor"); setAnnotationTool("");
+        }}>Switch to {mode === "analysis" ? "annotation" : "analysis"}</button>
         <ServerStatus />
         <select className="history" aria-label="Case history" value="" onFocus={refreshHistory}
-          disabled={busy || phase === "uploading"} onChange={e => location.assign(`?case=${e.target.value}`)}>
+          disabled={busy || phase === "uploading"} onChange={e => openHistoryCase(e.target.value)}>
           <option value="" disabled>{archived ? "Archived" : "History"} {meta?.id.split("-")[0]}</option>
           {entries.map(x => <option key={x.id} value={x.id}>
             {new Date(x.started).toLocaleString()} / {x.id.split("-")[0]} / {x.mode}{x.id.includes("-") ? " (archive)" : ""}
@@ -578,21 +461,17 @@ export default function App() {
                   <button type="button" className="primary tooth-picker-done" onClick={() => setToothPickerOpen(false)}>Done</button>
                 </div>}
               </div>
-              {!question && <nav className="canvas-tools" aria-label="Canvas annotation tools">
-                <button type="button" aria-label="Select tooth or pan (V)" title="Select tooth or pan (V)" aria-pressed={!annotationTool} disabled={drawing || region} onClick={() => setAnnotationTool("")}>↖ <kbd>V</kbd></button>
-                {ANNOTATION_TOOLS.map(item => {
-                  const keys: Record<string, string> = { Length: "L", Angle: "A", Rectangle: "R", Ellipse: "O", Circle: "C", Freehand: "F", Spline: "S", Livewire: "W", "Pixel probe": "P", "Arrow and note": "N", "Erase annotation": "E" };
-                  const key = keys[item.label];
-                  return <button type="button" key={item.label} aria-label={`${item.label}${key ? ` (${key})` : ""}`} title={`${item.group}: ${item.label}${key ? ` (${key})` : ""}${item.calibrated && !meta.mm_per_px ? " — pixel spacing required" : ""}`} aria-pressed={annotationTool === item.tool.toolName} disabled={drawing || region || (item.calibrated && !meta.mm_per_px)} onClick={() => { setAnnotationTool(item.tool.toolName); setView("xray"); setAdjust(false); }}>{item.label}<kbd>{key}</kbd></button>;
-                })}
-              </nav>}
+              {!question && <CanvasToolRail active={annotationTool} calibrated={!!meta.mm_per_px} disabled={drawing || region} onSelect={name => {
+                setAnnotationTool(name);
+                if (name) { setView("xray"); setAdjust(false); }
+              }} />}
               <Viewer meta={meta} selected={picked} outlines={contours?.outlines ?? outlines} pulp={contours?.pulp ?? pulp} result={showCanals ? result : null} showSeg={showSeg} maskOpacity={maskOpacity} segFile={segUrl} showCanals={showCanals}
                 annotationTool={!question && !drawing && !region && !adjust ? annotationTool : ""}
-                savedAnnotations={rec.annotations ?? []}
+                savedAnnotations={rec.annotations ?? []} focusAnnotationUID={focusAnnotationUID}
                 onAnnotations={(annotations) => {
                   const current = useRec.getState().rec;
-                  const previous = new Map((current.annotations ?? []).filter(item => item.annotationUID).map(item => [String(item.annotationUID), item]));
-                  useRec.getState().setRec({ ...current, annotations: annotations.map(item => ({ ...previous.get(String(item.annotationUID ?? "")), ...item })) });
+                  const tooth = fdi ?? (picked.length ? `selected:${picked.join(",")}` : null);
+                  useRec.getState().setRec({ ...current, annotations: reconcileAnnotations(annotations, current.annotations).map(item => ({ ...item, tooth: item.tooth ?? tooth })) });
                 }}
                 stack={stackSel != null ? stacks[stackSel] : null} layer={layer} opacity={question && overlay === "apex" ? 1 : opacity} onPick={(id, mod) => onPick(id, mod || multi)}
                 cam={cam} onUserCamera={() => setFollow(false)}
@@ -647,7 +526,7 @@ export default function App() {
                 </ToolGroup>
                 <ToolGroup label="Show">
                 <button className={showSeg ? "on" : ""} onClick={() => setShowSeg(!showSeg)}>Segmentation</button>
-                {showSeg && <details className="mask-popover"><summary aria-label="Mask display and editing options" title="Mask display and editing options">Mask options ⋯</summary>
+                {showSeg && <details ref={maskPopoverRef} className="mask-popover"><summary aria-label="Mask display and editing options" title="Mask display and editing options">Mask options ⋯</summary>
                   <div className="mask-popover-panel" role="group" aria-label="Mask display and editing">
                     <label>Mask source
                 {showSeg && (
@@ -714,16 +593,11 @@ export default function App() {
         </div>
 
         <aside>
-          <details className="workflow-stack" open>
-            <summary>Case workflow <span>{meta ? `${picked.length ? "Tooth selected" : "Select a tooth"}` : "Open an X-ray"}</span></summary>
-            <ol>
-              <li className={!meta ? "current" : "done"}><button onClick={() => fileRef.current?.click()}>Open case</button><small>{meta ? "Image loaded" : "DICOM, JPEG or PNG"}</small></li>
-              <li className={meta && !picked.length ? "current" : picked.length ? "done" : ""}><button disabled={!meta} onClick={() => setView("xray")}>Select tooth</button><small>{picked.length ? `${picked.length} selected` : "Choose one tooth"}</small></li>
-              <li className={phase === "running" ? "current" : result ? "done" : ""}><button disabled={!picked.length} onClick={() => setTab(mode === "analysis" ? "agent" : "doctor")}>{mode === "analysis" ? "Analyse" : "Annotate"}</button><small>{phase === "running" ? "Agent working" : result ? `${result.canal_count} canals found · review` : mode === "analysis" ? "Run selected tooth" : "Trace canals and roots"}</small></li>
-              <li className={result && result.review_status !== "reviewed" ? "current" : result?.review_status === "reviewed" ? "done" : ""}><button disabled={!result} onClick={() => setTab(result ? "findings" : "doctor")}>Review</button><small>{result?.review_status === "reviewed" ? "Reviewed" : result ? "Clinician review needed" : "Check traces and masks"}</small></li>
-              <li><button disabled={!meta} onClick={() => setTab("doctor")}>Save annotations</button><small>{rec.annotations?.length ?? 0} image marks · {rec.traces.length} canal traces</small></li>
-            </ol>
-          </details>
+          <WorkflowStack hasCase={!!meta} selectedToothCount={picked.length} running={phase === "running"} result={result} reviewStatus={result?.review_status}
+            mode={mode} annotationCount={rec.annotations?.length ?? 0} traceCount={rec.traces.length} dirty={doctorDirty}
+            onOpenCase={() => fileRef.current?.click()} onSelectTooth={() => setView("xray")}
+            onWork={() => setTab(mode === "analysis" ? "agent" : "doctor")} onReview={() => setTab("findings")}
+            onSave={() => setTab("doctor")} />
           <div className="setup">
             {mode === "analysis" && <><label className="askoption" title="Pause once on the X-ray for up to 30 seconds">
               <input type="checkbox" checked={askOutline} disabled={locked} onChange={e=>setAskOutline(e.target.checked)} />
@@ -866,7 +740,7 @@ export default function App() {
               {!steps.length && phase !== "error" && phase !== "running" && <div className="empty">{meta ? "Press Analyse. Each thing the agent does appears under the X-ray as it happens." : ""}</div>}
             </div>
           ) : tab === "doctor" && meta ? (
-            <DoctorPanel key={meta.id} id={meta.id} rec={rec} setRec={setRec} draft={draft} setDraft={setDraft} drawing={drawing} setDrawing={setDrawing} mask={mask} adjust={adjust} setAdjust={setAdjust} annotationMode={true} tool={annotationTool} setTool={(name) => { setAnnotationTool(name); if (name) { setView("xray"); setAdjust(false); } }} calibrated={!!meta.mm_per_px} />
+            <DoctorPanel key={meta.id} id={meta.id} rec={rec} setRec={setRec} onSaved={d => setSavedDoctorValue(JSON.stringify(d))} onFocusAnnotation={uid => { setFocusAnnotationUID(uid); setView("xray"); }} draft={draft} setDraft={setDraft} drawing={drawing} setDrawing={setDrawing} mask={mask} adjust={adjust} setAdjust={setAdjust} annotationMode={true} tool={annotationTool} setTool={(name) => { setAnnotationTool(name); if (name) { setView("xray"); setAdjust(false); } }} calibrated={!!meta.mm_per_px} />
           ) : result ? (
             <Findings r={result} meta={meta!} items={found} sel={fid} pick={pickFinding} setHot={setHot} final={final} />
           ) : null}
