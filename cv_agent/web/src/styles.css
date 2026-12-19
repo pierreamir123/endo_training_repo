@@ -351,6 +351,34 @@ button.primary:not(:disabled):hover { filter: brightness(1.1); }
 .tooth-picker-close { position: sticky; float: right; top: 0; z-index: 2; border: 0; border-radius: 5px; color: var(--text); background: var(--panel2); font-size: 20px; cursor: pointer; }
 .tooth-projection { display: flex; margin: 6px 0 10px; }
 .tooth-picker-done { width: 100%; }
+.findings-trigger-anchor { position: absolute; z-index: 22; top: 10px; right: 150px; }
+.findings-trigger { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 10px; }
+.findings-trigger svg { width: 18px; height: 18px; fill: none; stroke: #74d9cd; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s ease, filter .2s ease; }
+.findings-trigger:hover svg { transform: scale(1.12) rotate(-5deg); filter: drop-shadow(0 0 5px #4fd8ff99); }
+.findings-trigger b { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; color: #08201f; background: #74d9cd; font: 700 10px var(--mono); }
+.findings-tab-icon { width: 15px; height: 15px; margin-right: 5px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.findings-popup-layer { position: absolute; z-index: 40; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(3, 8, 13, .64); backdrop-filter: blur(3px); animation: findings-shade-in .18s ease-out both; }
+.findings-popup { display: flex; flex-direction: column; width: min(760px, 100%); height: min(820px, 100%); min-height: 0; overflow: hidden; border: 1px solid #56717e; border-radius: 16px; background: var(--panel); box-shadow: 0 24px 80px #000b, 0 0 38px #44d4ca18; animation: findings-popup-in .24s cubic-bezier(.2,.8,.2,1) both; }
+.findings-popup-head { display: flex; flex: none; align-items: center; gap: 11px; padding: 13px 16px; border-bottom: 1px solid var(--line); background: radial-gradient(90% 160% at 0% 0%, #3fb6c922, transparent 65%), var(--panel); }
+.findings-popup-title-icon { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border: 1px solid #47c8bf66; border-radius: 11px; color: #74d9cd; background: #36a99f17; }
+.findings-popup-title-icon svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; animation: findings-draw .65s ease-out both; }
+.findings-popup-head h2 { margin: 0; color: var(--text); font-size: 15px; font-weight: 650; }
+.findings-popup-head p { margin: 3px 0 0; color: var(--dim); font-size: 11px; }
+.findings-popup-close { display: grid; place-items: center; width: 34px; height: 34px; margin-left: auto; border: 1px solid var(--line); border-radius: 9px; color: var(--dim); background: var(--panel2); cursor: pointer; transition: color .16s, transform .16s, border-color .16s; }
+.findings-popup-close:hover { color: var(--text); border-color: var(--accent); transform: rotate(90deg); }
+.findings-popup-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.findings-popup-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.findings-popup-body > .findings { min-height: 100%; overflow: visible; }
+@keyframes findings-shade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes findings-popup-in { from { opacity: 0; transform: translateY(12px) scale(.975); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes findings-draw { from { opacity: .3; transform: scale(.85); stroke-dasharray: 70; stroke-dashoffset: 70; } to { opacity: 1; transform: scale(1); stroke-dasharray: 70; stroke-dashoffset: 0; } }
+@media (max-width: 600px) {
+  .findings-trigger-anchor { right: 122px; }
+  .findings-trigger { gap: 5px; padding-inline: 8px; font-size: 11px; }
+  .findings-popup-layer { padding: 5px; }
+  .findings-popup { width: 100%; height: 100%; border-radius: 12px; }
+  .findings-popup-head { padding: 10px 12px; }
+}
 /* one marker per agent step: dashed = proposed, green = accepted, red = refused */
 .layer .mark { --c: #9fb3c8; }
 .layer .mark.working { --c: #4fd8ff; } .layer .mark.accepted { --c: #3ddc84; } .layer .mark.refused { --c: #ff5a5a; }

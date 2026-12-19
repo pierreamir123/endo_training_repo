@@ -123,6 +123,18 @@ export default function App() {
   const [focusAnnotationUID, setFocusAnnotationUID] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const maskPopoverRef = useRef<HTMLDetailsElement>(null);
+  const findingsCloseRef = useRef<HTMLButtonElement>(null);
+  const findingsTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (tab !== "findings") return;
+    findingsCloseRef.current?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setTab(mode === "analysis" ? "agent" : "doctor"); event.stopPropagation(); }
+    };
+    window.addEventListener("keydown", closeOnEscape, true);
+    return () => { window.removeEventListener("keydown", closeOnEscape, true); findingsTriggerRef.current?.focus(); };
+  }, [tab, mode]);
 
   useEffect(() => {
     const closeOnOutside = (event: PointerEvent) => {
@@ -443,6 +455,12 @@ export default function App() {
           )}
           {meta ? (
             <div className="stagebody">
+              {result && <div className="findings-trigger-anchor">
+                <button ref={findingsTriggerRef} type="button" className="canvas-top-button findings-trigger" aria-haspopup="dialog" aria-expanded={tab === "findings"} onClick={() => setTab(tab === "findings" ? (mode === "analysis" ? "agent" : "doctor") : "findings")}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5h16v15H4zM8 8h8M8 12h5M8 16h2M16.2 15.3l1.4 1.4 2.6-2.9" /><circle cx="17.3" cy="16" r="4.1" /></svg>
+                  <span>Findings</span><b>{result.canal_count}</b>
+                </button>
+              </div>}
               <div className="tooth-picker-anchor">
                 <button type="button" className="canvas-top-button" aria-haspopup="dialog" aria-expanded={toothPickerOpen} disabled={!picked.length || locked} onClick={() => setToothPickerOpen(v => !v)}>
                   {fdi ? `Tooth ${fdi} ▾` : "Tooth number ▾"}
@@ -505,6 +523,18 @@ export default function App() {
                   <figcaption>{tabImg.caption}</figcaption>
                 </figure>
               )}
+              {tab === "findings" && result && meta && <div className="findings-popup-layer" onMouseDown={e => { if (e.target === e.currentTarget) setTab(mode === "analysis" ? "agent" : "doctor"); }}>
+                <section className="findings-popup" role="dialog" aria-modal="true" aria-labelledby="findings-popup-title">
+                  <div className="findings-popup-head">
+                    <div className="findings-popup-title-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M5 4h18v20H5zM9 9h10M9 13h6M9 17h4" /><path d="m17 19 2 2 4-5" /></svg></div>
+                    <div><h2 id="findings-popup-title">Case findings</h2><p>Canal evidence and review details</p></div>
+                    <button ref={findingsCloseRef} type="button" className="findings-popup-close" aria-label="Close findings" onClick={() => setTab(mode === "analysis" ? "agent" : "doctor")}>
+                      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+                    </button>
+                  </div>
+                  <div className="findings-popup-body"><FindingsPanel r={result} meta={meta} items={found} sel={fid} pick={pickFinding} setHot={setHot} final={final} /></div>
+                </section>
+              </div>}
             </div>
           ) : (
             <div className="drop" onClick={() => fileRef.current?.click()}>
@@ -614,7 +644,10 @@ export default function App() {
 
           <div className="tabs">
             <button className={tab === "agent" ? "on" : ""} onClick={() => setTab("agent")}>Agent {phase === "running" && <span className="live">live</span>}</button>
-            <button className={tab === "findings" ? "on" : ""} onClick={() => setTab("findings")} disabled={!result}>Findings</button>
+            <button className={tab === "findings" ? "on" : ""} onClick={() => setTab("findings")} disabled={!result}>
+              <svg className="findings-tab-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3.5h14v13H3zM6 7h8M6 10h5M6 13h3" /><circle cx="15" cy="13" r="2.3" /></svg>
+              Findings
+            </button>
             <button className={tab === "doctor" ? "on" : ""} onClick={() => setTab("doctor")} disabled={!meta || locked}>Doctor</button>
           </div>
 
@@ -736,8 +769,6 @@ export default function App() {
             </div>
           ) : tab === "doctor" && meta ? (
             <DoctorPanel key={meta.id} id={meta.id} rec={rec} setRec={setRec} onSaved={d => setSavedDoctorValue(JSON.stringify(d))} onFocusAnnotation={uid => { setFocusAnnotationUID(uid); setView("xray"); }} draft={draft} setDraft={setDraft} drawing={drawing} setDrawing={setDrawing} mask={mask} adjust={adjust} setAdjust={setAdjust} annotationMode={true} tool={annotationTool} setTool={(name) => { setAnnotationTool(name); if (name) { setView("xray"); setAdjust(false); } }} calibrated={!!meta.mm_per_px} />
-          ) : result ? (
-            <FindingsPanel r={result} meta={meta!} items={found} sel={fid} pick={pickFinding} setHot={setHot} final={final} />
           ) : null}
         </aside>
       </main>
