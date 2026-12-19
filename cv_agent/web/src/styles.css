@@ -315,6 +315,12 @@ button.primary:not(:disabled):hover { filter: brightness(1.1); }
 .canvas-tools button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .canvas-tools button:disabled { opacity: .4; cursor: not-allowed; }
 .canvas-tools kbd { color: #a5c7c5; font-size: 10px; }
+.tooth-picker-anchor { position: absolute; z-index: 22; top: 10px; right: 12px; }
+.canvas-top-button { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; color: var(--text); background: #17232df2; box-shadow: 0 3px 14px #0007; cursor: pointer; }
+.canvas-top-button:disabled { opacity: .5; cursor: not-allowed; }
+.tooth-picker-popover { position: absolute; top: calc(100% + 8px); right: 0; width: min(450px, calc(100vw - 32px)); max-height: min(80vh, 540px); overflow: auto; padding: 18px 12px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 16px 44px #000b; }
+.tooth-picker-popover .toothchart { margin: 0; }
+.tooth-picker-close { position: sticky; float: right; top: 0; z-index: 2; border: 0; border-radius: 5px; color: var(--text); background: var(--panel2); font-size: 20px; cursor: pointer; }
 /* one marker per agent step: dashed = proposed, green = accepted, red = refused */
 .layer .mark { --c: #9fb3c8; }
 .layer .mark.working { --c: #4fd8ff; } .layer .mark.accepted { --c: #3ddc84; } .layer .mark.refused { --c: #ff5a5a; }

@@ -202,6 +202,7 @@ export default function App() {
   const [opacity, setOpacity] = useState(0.65);
   const [maskOpacity, setMaskOpacity] = useState(0.55);
   const [fdi, setFdi] = useState<number | null>(null);
+  const [toothPickerOpen, setToothPickerOpen] = useState(false);
   const [proj, setProj] = useState("straight");
   const [todos, setTodos] = useState<Todo[]>([]);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -535,6 +536,15 @@ export default function App() {
           )}
           {meta ? (
             <div className="stagebody">
+              <div className="tooth-picker-anchor">
+                <button type="button" className="canvas-top-button" aria-haspopup="dialog" aria-expanded={toothPickerOpen} disabled={!picked.length || locked} onClick={() => setToothPickerOpen(v => !v)}>
+                  {fdi ? `Tooth ${fdi} ▾` : "Tooth number ▾"}
+                </button>
+                {toothPickerOpen && <div className="tooth-picker-popover" role="dialog" aria-label="Choose tooth number" onKeyDown={e => { if (e.key === "Escape") setToothPickerOpen(false); }}>
+                  <button className="tooth-picker-close" type="button" aria-label="Close tooth picker" onClick={() => setToothPickerOpen(false)}>×</button>
+                  <ToothChart value={fdi} onChange={n => { setFdi(n); if (n) setToothPickerOpen(false); }} disabled={!picked.length || locked} />
+                </div>}
+              </div>
               {!question && <nav className="canvas-tools" aria-label="Canvas annotation tools">
                 <button type="button" aria-label="Select tooth or pan (V)" title="Select tooth or pan (V)" aria-pressed={!annotationTool} disabled={drawing || region} onClick={() => setAnnotationTool("")}>↖ <kbd>V</kbd></button>
                 {ANNOTATION_TOOLS.map(item => {
@@ -678,7 +688,6 @@ export default function App() {
             </ol>
           </details>
           <div className="setup">
-            <ToothChart value={fdi} onChange={setFdi} disabled={!picked.length || locked} />
             <div className="seg3">
               {["straight", "mesial", "distal"].map((p) => <button key={p} disabled={locked} className={proj === p ? "on" : ""} onClick={() => setProj(p)}>{p}</button>)}
             </div>
