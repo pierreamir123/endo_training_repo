@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { annotation } from "@cornerstonejs/tools";
 import { saveDoctor, type Doctor, type ImageAnnotation, type Pt } from "../api";
 import { history } from "../store";
@@ -12,11 +12,14 @@ type DoctorProps = { id: string; rec: Doctor; setRec: (d: Doctor) => void; onSav
 
 export type MaskTool = { region: boolean; setRegion: (b: boolean) => void; label: number; setLabel: (n: number) => void; edits: number; names: string[]; apply: () => void; undo: () => void; reset: () => void; smart: boolean; neg: boolean; setNeg: (b: boolean) => void; start: (smart: boolean) => void; npts: number };
 
+type DoctorSection = "tools" | "mask" | "canals" | "roots" | "diagnosis";
+
 /** the dentist's own canals (clicked on the X-ray) and diagnosis */
 export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft, setDraft, drawing, setDrawing, mask, adjust, setAdjust, annotationMode, tool, setTool, calibrated }: DoctorProps) {
   const [sent, setSent] = useState("");
   const [saveError, setSaveError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [section, setSection] = useState<DoctorSection>(annotationMode ? "tools" : "mask");
   const [deletedAnnotation, setDeletedAnnotation] = useState<{ item: ImageAnnotation; index: number } | null>(null);
   const edit = (d: Partial<Doctor>) => { setSent(""); setRec({ ...rec, ...d }); };
   const annotationGroups = new Map<string, { item: ImageAnnotation; index: number }[]>();
@@ -50,7 +53,31 @@ export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft
   }
   return (
     <div className="findings doctor">
-      {annotationMode && <div className="block annotation-tools">
+      <div className="doctor-workspace">
+        <nav className="doctor-side-tabs" role="tablist" aria-label="Annotation sections" aria-orientation="vertical" onKeyDown={event => {
+          if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+          const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("[role='tab']")];
+          if (!tabs.length) return;
+          const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
+          const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+            : (current + (["ArrowDown", "ArrowRight"].includes(event.key) ? 1 : -1) + tabs.length) % tabs.length;
+          event.preventDefault(); tabs[next].focus(); tabs[next].click();
+        }}>
+          {([
+            { id: "tools", label: "Tools", count: rec.annotations?.length ?? 0, icon: <><circle cx="12" cy="12" r="8" /><path d="M12 8v8M8 12h8" /></> },
+            { id: "mask", label: "Segmentation", count: mask.edits, icon: <><path d="M5 4h14l2 4-2 12H5L3 8z" /><path d="M7 9c2-2 3 2 5 0s3 2 5 0" /></> },
+            { id: "canals", label: "Canals", count: rec.traces.length, icon: <><path d="M7 4c-2 5 2 6 1 9s-1 5 2 7M17 4c2 5-2 6-1 9s1 5-2 7" /><path d="M12 5v14" /></> },
+            { id: "roots", label: "Roots", count: rec.roots?.length ?? 0, icon: <><path d="M12 4v6M12 10 7 15M12 10l5 5M7 15v5M17 15v5" /><circle cx="12" cy="4" r="1" /></> },
+            { id: "diagnosis", label: "Diagnosis", count: undefined, icon: <><path d="M7 4h10v2h3v14H4V6h3zM8 11h8M8 15h5" /></> },
+          ] as { id: DoctorSection; label: string; count?: number; icon: ReactNode }[]).filter(item => annotationMode || (item.id !== "tools" && item.id !== "roots")).map(item => (
+            <button key={item.id} type="button" role="tab" id={`doctor-tab-${item.id}`} aria-selected={section === item.id} aria-controls="doctor-section-panel" tabIndex={section === item.id ? 0 : -1}
+              className={section === item.id ? "active" : ""} onClick={() => setSection(item.id)} title={item.label}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">{item.icon}</svg><span>{item.label}</span>{item.count != null && item.count > 0 && <small>{item.count}</small>}
+            </button>
+          ))}
+        </nav>
+        <div className="doctor-panel-content" id="doctor-section-panel" role="tabpanel" aria-labelledby={`doctor-tab-${section}`}>
+      {annotationMode && section === "tools" && <div className="block annotation-tools">
         <h4>Annotation tools</h4>
         <p className="annotation-warning">Measurements are reference values and require clinical verification. Image marks and root records are saved separately.</p>
         <p className="dimnote">Choose a tool and draw on the X-ray. Use middle-drag to pan and right-drag or the wheel to zoom. Save below when finished.</p>
@@ -102,7 +129,7 @@ export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft
         </div>}
         {deletedAnnotation && <button type="button" className="link" onClick={undoAnnotationDelete}>Undo delete: {deletedAnnotation.item.label || deletedAnnotation.item.type || "annotation"}</button>}
       </div>}
-      <div className="block">
+      {section === "mask" && <div className="block">
         <h4>Correct the segmentation</h4>
         <p className="dimnote">Pick what the region really is, press Draw region, click around it (3 or more points), then Apply. The tooth list is rebuilt, so select the tooth again afterwards.</p>
         <div className="row">
@@ -127,8 +154,8 @@ export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft
             <button className="link" onClick={mask.reset}>reset all</button>
           </div>
         )}
-      </div>
-      <div className="block">
+      </div>}
+      {section === "canals" && <div className="block">
         <h4>Your canal tracing</h4>
         <p className="dimnote">Press Draw, then click along the canal from orifice to apex. Press Finish for each canal.</p>
         <div className="row">
@@ -158,8 +185,8 @@ export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft
             <input placeholder="Canal type, e.g. MB" aria-label={`type of canal D${i + 1}`} value={t.canal_type ?? ""}
               onChange={e => edit({ traces: rec.traces.map((x, j) => j === i ? { ...x, canal_type: e.target.value } : x) })} /></div></div>
         ))}
-      </div>
-      {annotationMode && <div className="block"><h4>Root and canal types</h4><p className="dimnote">Document the clinician's interpretation for each root. Canal configuration is optional.</p>
+      </div>}
+      {annotationMode && section === "roots" && <div className="block"><h4>Root and canal types</h4><p className="dimnote">Document the clinician's interpretation for each root. Canal configuration is optional.</p>
         {(rec.roots ?? []).map((root, i) => <div className="root-record" key={i}>
           <div className="row"><input aria-label={`Root ${i+1} name`} placeholder="Root name" value={root.name} onChange={e => edit({ roots: (rec.roots ?? []).map((x,j) => j===i ? {...x,name:e.target.value} : x) })} />
           <button className="link" onClick={() => edit({roots:(rec.roots ?? []).filter((_,j) => j!==i)})}>Remove</button></div>
@@ -171,7 +198,7 @@ export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft
         </div>)}
         <button className="ghost" onClick={() => edit({roots:[...(rec.roots ?? []), {name:"",root_type:"",canal_type:"",notes:""}]})}>Add root</button>
       </div>}
-      <div className="block">
+      {section === "diagnosis" && <div className="block">
         <h4>Your diagnosis</h4>
         <select aria-label="pulpal diagnosis" value={rec.pulpal} onChange={(e) => edit({ pulpal: e.target.value })}>
           <option value="">Pulpal diagnosis…</option>{PULPAL.map((x) => <option key={x}>{x}</option>)}
@@ -182,6 +209,8 @@ export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft
         <textarea placeholder="Clinical findings, tests, notes" value={rec.notes} onChange={(e) => edit({ notes: e.target.value })} />
         <button className="primary" disabled={saving} onClick={save}>{saving ? "Saving…" : "Save corrections, tracing and diagnosis"}</button>
         {sent && <div className={saveError ? "save-error" : "sent"} role={saveError ? "alert" : "status"}>{sent}</div>}
+      </div>}
+        </div>
       </div>
     </div>
   );

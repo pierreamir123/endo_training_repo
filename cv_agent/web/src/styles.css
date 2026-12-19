@@ -299,6 +299,22 @@ button.primary:not(:disabled):hover { filter: brightness(1.1); }
 .root-record input, .trace-record input { width: 100%; min-width: 0; box-sizing: border-box; }
 @media (max-width: 650px) { .mode-grid { grid-template-columns: 1fr; } .mode-eyebrow { margin-top: 40px; } .mode-card { min-height: 200px; } }
 .doctor select, .doctor textarea { width: 100%; margin-bottom: 8px; box-sizing: border-box; }
+.doctor-workspace { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 10px; align-items: start; min-height: 100%; }
+.doctor-side-tabs { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 5px; padding: 5px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--panel) 92%, transparent); }
+.doctor-side-tabs button { position: relative; display: grid; justify-items: center; gap: 4px; min-height: 61px; padding: 7px 3px; border: 1px solid transparent; border-radius: 8px; color: var(--dim); background: transparent; cursor: pointer; font-size: 10px; transition: color .15s, border-color .15s, background .15s, transform .15s; }
+.doctor-side-tabs button:hover { color: var(--text); background: var(--panel2); transform: translateX(2px); }
+.doctor-side-tabs button.active { color: #b8fff1; border-color: #50d6c277; background: linear-gradient(145deg, #155b5559, #17232d); box-shadow: inset 2px 0 #50d6c2, 0 4px 14px #0003; }
+.doctor-side-tabs button:focus-visible { outline: 2px solid #74d9cd; outline-offset: 1px; }
+.doctor-side-tabs svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.doctor-side-tabs small { position: absolute; top: 3px; right: 4px; min-width: 15px; height: 15px; padding: 0 3px; display: grid; place-items: center; border-radius: 8px; color: #09201e; background: #74d9cd; font: 700 9px var(--mono); }
+.doctor-panel-content { display: grid; gap: 10px; min-width: 0; }
+.doctor-panel-content > .block { min-width: 0; }
+@media (max-width: 640px) {
+  .doctor-workspace { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .doctor-side-tabs { position: sticky; z-index: 3; top: 0; flex-direction: row; overflow-x: auto; padding: 4px; }
+  .doctor-side-tabs button { flex: 1 0 66px; min-height: 52px; }
+  .doctor-side-tabs button:hover { transform: translateY(-1px); }
+}
 
 .consent { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.4; color: var(--dim, #8b97a6); padding: 8px 14px 0; cursor: pointer; }
 .consent input { margin-top: 2px; flex: none; }
