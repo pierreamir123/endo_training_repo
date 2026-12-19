@@ -209,6 +209,7 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
           const restored = structuredClone(item) as unknown as Parameters<typeof annotation.state.addAnnotation>[0];
           if (restored.metadata) restored.metadata.referencedImageId = imageId.current;
           annotation.state.addAnnotation(restored, element);
+          if (restored.annotationUID && (item as Record<string, unknown>).visible === false) annotation.visibility.setAnnotationVisibility(restored.annotationUID, false);
         }
         catch (error) { console.warn("Could not restore annotation", error); }
       }

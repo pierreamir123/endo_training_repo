@@ -10,6 +10,7 @@ import { history, useRec } from "./store";
 import ToothChart from "./ToothChart";
 import ToolGroup from "./ToolGroup";
 import { ANNOTATION_TOOLS } from "./annotationTools";
+import { annotation } from "@cornerstonejs/tools";
 import { findings as buildFindings, frames as buildFrames, type Finding, type Timed } from "./frames";
 import { StatusBar, StepList, Strip, Thumb } from "./Activity";
 
@@ -73,6 +74,24 @@ function DoctorPanel({ id, rec, setRec, draft, setDraft, drawing, setDrawing, ma
             disabled={drawing || mask.region || (item.calibrated && !calibrated)} onClick={() => setTool(tool === item.tool.toolName ? "" : item.tool.toolName)}>{item.label}</button>)}
         </div></fieldset>)}
         <p className="dimnote">{(rec.annotations ?? []).length} Cornerstone annotation(s) in this case. Use Erase annotation to remove one.</p>
+        {(rec.annotations ?? []).length > 0 && <div className="annotation-list" aria-label="Individual image annotations">
+          {(rec.annotations ?? []).map((item, index) => {
+            const uid = String(item.annotationUID ?? index);
+            const toolName = String((item.metadata as Record<string, unknown> | undefined)?.toolName ?? "Image mark");
+            const visible = item.visible !== false;
+            return <div className="annotation-item" key={uid}>
+              <span><strong>{toolName}</strong><small>{String((item.data as Record<string, unknown> | undefined)?.label ?? `Annotation ${index + 1}`)}</small></span>
+              <button type="button" className="ghost" aria-label={`${visible ? "Hide" : "Show"} ${toolName}`} onClick={() => {
+                if (item.annotationUID) annotation.visibility.setAnnotationVisibility(uid, !visible);
+                edit({ annotations: (rec.annotations ?? []).map((a, i) => i === index ? { ...a, visible: !visible } : a) });
+              }}>{visible ? "Hide" : "Show"}</button>
+              <button type="button" className="ghost" aria-label={`Delete ${toolName}`} onClick={() => {
+                if (item.annotationUID) annotation.state.removeAnnotation(uid);
+                edit({ annotations: (rec.annotations ?? []).filter((_, i) => i !== index) });
+              }}>Delete</button>
+            </div>;
+          })}
+        </div>}
       </div>}
       <div className="block">
         <h4>Correct the segmentation</h4>
@@ -542,7 +561,11 @@ export default function App() {
                 </button>
                 {toothPickerOpen && <div className="tooth-picker-popover" role="dialog" aria-label="Choose tooth number" onKeyDown={e => { if (e.key === "Escape") setToothPickerOpen(false); }}>
                   <button className="tooth-picker-close" type="button" aria-label="Close tooth picker" onClick={() => setToothPickerOpen(false)}>×</button>
-                  <ToothChart value={fdi} onChange={n => { setFdi(n); if (n) setToothPickerOpen(false); }} disabled={!picked.length || locked} />
+                  <ToothChart value={fdi} onChange={n => setFdi(n)} disabled={!picked.length || locked} />
+                  <div className="seg3 tooth-projection" aria-label="Projection">
+                    {["straight", "mesial", "distal"].map(p => <button key={p} type="button" disabled={locked} aria-pressed={proj === p} className={proj === p ? "on" : ""} onClick={() => setProj(p)}>{p}</button>)}
+                  </div>
+                  <button type="button" className="primary tooth-picker-done" onClick={() => setToothPickerOpen(false)}>Done</button>
                 </div>}
               </div>
               {!question && <nav className="canvas-tools" aria-label="Canvas annotation tools">
@@ -688,9 +711,6 @@ export default function App() {
             </ol>
           </details>
           <div className="setup">
-            <div className="seg3">
-              {["straight", "mesial", "distal"].map((p) => <button key={p} disabled={locked} className={proj === p ? "on" : ""} onClick={() => setProj(p)}>{p}</button>)}
-            </div>
             {mode === "analysis" && <><label className="askoption" title="Pause once on the X-ray for up to 30 seconds">
               <input type="checkbox" checked={askOutline} disabled={locked} onChange={e=>setAskOutline(e.target.checked)} />
               Ask on canvas

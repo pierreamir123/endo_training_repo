@@ -178,6 +178,12 @@ button.link:disabled { opacity: .35; }
 .workflow-stack li button { border: 0; background: none; text-align: left; color: var(--text); cursor: pointer; padding: 3px; }
 .workflow-stack li button:disabled { opacity: .45; cursor: default; }
 .workflow-stack li small { color: var(--dim); font-size: 10px; }
+.annotation-list { display: grid; gap: 5px; margin-top: 8px; }
+.annotation-item { display: grid; grid-template-columns: minmax(70px,1fr) auto auto; gap: 5px; align-items: center; border: 1px solid var(--line); border-radius: 7px; padding: 6px; }
+.annotation-item span { display: grid; min-width: 0; }
+.annotation-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.annotation-item small { color: var(--dim); font-size: 10px; }
+.annotation-item button { padding: 4px 6px; font-size: 10px; }
 .ovctl select { background: transparent; border: 0; color: var(--text); font-size: 12px; }
 .ovctl select option { background: var(--panel); }
 .ovctl input[type=range] { width: 80px; accent-color: var(--accent); }
@@ -321,6 +327,8 @@ button.primary:not(:disabled):hover { filter: brightness(1.1); }
 .tooth-picker-popover { position: absolute; top: calc(100% + 8px); right: 0; width: min(450px, calc(100vw - 32px)); max-height: min(80vh, 540px); overflow: auto; padding: 18px 12px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 16px 44px #000b; }
 .tooth-picker-popover .toothchart { margin: 0; }
 .tooth-picker-close { position: sticky; float: right; top: 0; z-index: 2; border: 0; border-radius: 5px; color: var(--text); background: var(--panel2); font-size: 20px; cursor: pointer; }
+.tooth-projection { display: flex; margin: 6px 0 10px; }
+.tooth-picker-done { width: 100%; }
 /* one marker per agent step: dashed = proposed, green = accepted, red = refused */
 .layer .mark { --c: #9fb3c8; }
 .layer .mark.working { --c: #4fd8ff; } .layer .mark.accepted { --c: #3ddc84; } .layer .mark.refused { --c: #ff5a5a; }
