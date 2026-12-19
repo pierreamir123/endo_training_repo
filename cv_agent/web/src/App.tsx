@@ -80,7 +80,14 @@ function DoctorPanel({ id, rec, setRec, draft, setDraft, drawing, setDrawing, ma
             const toolName = String((item.metadata as Record<string, unknown> | undefined)?.toolName ?? "Image mark");
             const visible = item.visible !== false;
             return <div className="annotation-item" key={uid}>
-              <span><strong>{toolName}</strong><small>{String((item.data as Record<string, unknown> | undefined)?.label ?? `Annotation ${index + 1}`)}</small></span>
+              <div className="annotation-item-details">
+                <strong>{toolName}</strong>
+                <input aria-label={`Label ${toolName}`} placeholder={`Annotation ${index + 1}`} value={String(item.label ?? "")} onChange={e => edit({ annotations: (rec.annotations ?? []).map((a, i) => i === index ? { ...a, label: e.target.value } : a) })} />
+                <select aria-label={`Root association for ${toolName}`} value={String(item.root ?? "")} onChange={e => edit({ annotations: (rec.annotations ?? []).map((a, i) => i === index ? { ...a, root: e.target.value || null } : a) })}>
+                  <option value="">Unassigned root</option>
+                  {(rec.roots ?? []).map((root, i) => <option key={`${root.name}-${i}`} value={root.name || `Root ${i + 1}`}>{root.name || `Root ${i + 1}`}</option>)}
+                </select>
+              </div>
               <button type="button" className="ghost" aria-label={`${visible ? "Hide" : "Show"} ${toolName}`} onClick={() => {
                 if (item.annotationUID) annotation.visibility.setAnnotationVisibility(uid, !visible);
                 edit({ annotations: (rec.annotations ?? []).map((a, i) => i === index ? { ...a, visible: !visible } : a) });

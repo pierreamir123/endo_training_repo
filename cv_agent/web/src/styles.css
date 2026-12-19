@@ -180,9 +180,9 @@ button.link:disabled { opacity: .35; }
 .workflow-stack li small { color: var(--dim); font-size: 10px; }
 .annotation-list { display: grid; gap: 5px; margin-top: 8px; }
 .annotation-item { display: grid; grid-template-columns: minmax(70px,1fr) auto auto; gap: 5px; align-items: center; border: 1px solid var(--line); border-radius: 7px; padding: 6px; }
-.annotation-item span { display: grid; min-width: 0; }
-.annotation-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-.annotation-item small { color: var(--dim); font-size: 10px; }
+.annotation-item-details { display: grid; min-width: 0; gap: 4px; }
+.annotation-item-details strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.annotation-item-details input, .annotation-item-details select { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 5px; padding: 4px; color: var(--text); background: var(--bg); font-size: 10px; }
 .annotation-item button { padding: 4px 6px; font-size: 10px; }
 .ovctl select { background: transparent; border: 0; color: var(--text); font-size: 12px; }
 .ovctl select option { background: var(--panel); }
