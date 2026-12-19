@@ -88,6 +88,9 @@ function DoctorPanel({ id, rec, setRec, draft, setDraft, drawing, setDrawing, ma
                   {(rec.roots ?? []).map((root, i) => <option key={`${root.name}-${i}`} value={root.name || `Root ${i + 1}`}>{root.name || `Root ${i + 1}`}</option>)}
                 </select>
               </div>
+              <button type="button" className="ghost" aria-label={`Select ${toolName}`} disabled={!item.annotationUID} onClick={() => {
+                if (item.annotationUID) annotation.selection.setAnnotationSelected(uid);
+              }}>Select</button>
               <button type="button" className="ghost" aria-label={`${visible ? "Hide" : "Show"} ${toolName}`} onClick={() => {
                 if (item.annotationUID) annotation.visibility.setAnnotationVisibility(uid, !visible);
                 edit({ annotations: (rec.annotations ?? []).map((a, i) => i === index ? { ...a, visible: !visible } : a) });
