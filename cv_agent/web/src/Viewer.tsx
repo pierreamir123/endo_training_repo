@@ -56,6 +56,7 @@ type Props = {
   pulp: [number, number][][];
   result: Result | null;
   showSeg: boolean;
+  maskOpacity?: number;
   segFile: string;
   showCanals: boolean;
   layer: Layer | null;   // method / probability overlay drawn over the X-ray
@@ -107,7 +108,7 @@ function Paired({ id, p, fb }: { id: string; p: NonNullable<Canal["paired"]>; fb
   );
 }
 
-export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, segFile, showCanals, layer, opacity, onPick, doctor, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera, annotationTool, savedAnnotations, onAnnotations }: Props) {
+export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, maskOpacity = 0.65, segFile, showCanals, layer, opacity, onPick, doctor, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera, annotationTool, savedAnnotations, onAnnotations }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const vpRef = useRef<Types.IStackViewport | null>(null);
   const imageId = useRef("");
@@ -295,7 +296,7 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
       {meta && (
         <svg className="layer">
           <g transform={m}>
-            {showSeg && <image href={segFile} width={meta.width} height={meta.height} />}
+            {showSeg && <image href={segFile} width={meta.width} height={meta.height} opacity={maskOpacity} />}
             {layer && (
               <image href={layer.url} x={layer.bbox[0]} y={layer.bbox[1]} width={layer.bbox[2] - layer.bbox[0]}
                 height={layer.bbox[3] - layer.bbox[1]} opacity={opacity} preserveAspectRatio="none" className="ovl" />

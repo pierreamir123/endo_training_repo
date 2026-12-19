@@ -200,6 +200,7 @@ export default function App() {
   const [layers, setLayers] = useState<Record<number, Layer[]>>({}); // attempt -> overlays in X-ray space
   const [overlay, setOverlay] = useState("auto"); // "auto" = first layer (combined probability), "none", or a name
   const [opacity, setOpacity] = useState(0.65);
+  const [maskOpacity, setMaskOpacity] = useState(0.55);
   const [fdi, setFdi] = useState<number | null>(null);
   const [proj, setProj] = useState("straight");
   const [todos, setTodos] = useState<Todo[]>([]);
@@ -542,7 +543,7 @@ export default function App() {
                   return <button type="button" key={item.label} aria-label={`${item.label}${key ? ` (${key})` : ""}`} title={`${item.group}: ${item.label}${key ? ` (${key})` : ""}${item.calibrated && !meta.mm_per_px ? " — pixel spacing required" : ""}`} aria-pressed={annotationTool === item.tool.toolName} disabled={drawing || region || (item.calibrated && !meta.mm_per_px)} onClick={() => { setAnnotationTool(item.tool.toolName); setView("xray"); setAdjust(false); }}>{item.label}<kbd>{key}</kbd></button>;
                 })}
               </nav>}
-              <Viewer meta={meta} selected={picked} outlines={contours?.outlines ?? outlines} pulp={contours?.pulp ?? pulp} result={showCanals ? result : null} showSeg={showSeg} segFile={segUrl} showCanals={showCanals}
+              <Viewer meta={meta} selected={picked} outlines={contours?.outlines ?? outlines} pulp={contours?.pulp ?? pulp} result={showCanals ? result : null} showSeg={showSeg} maskOpacity={maskOpacity} segFile={segUrl} showCanals={showCanals}
                 annotationTool={!question && !drawing && !region && !adjust ? annotationTool : ""}
                 savedAnnotations={rec.annotations ?? []}
                 onAnnotations={(annotations) => { const current = useRec.getState().rec; useRec.getState().setRec({ ...current, annotations }); }}
@@ -599,6 +600,9 @@ export default function App() {
                 </ToolGroup>
                 <ToolGroup label="Show">
                 <button className={showSeg ? "on" : ""} onClick={() => setShowSeg(!showSeg)}>Segmentation</button>
+                {showSeg && <details className="mask-popover"><summary aria-label="Mask display and editing options" title="Mask display and editing options">Mask options ⋯</summary>
+                  <div className="mask-popover-panel" role="group" aria-label="Mask display and editing">
+                    <label>Mask source
                 {showSeg && (
                   <select className="segsrc" value={source} disabled={region} onChange={(e) => { setSegFile(e.target.value); if (e.target.value === "diff") setStackSel(null); }}
                     title="refined = model + GMM fusion (used for analysis); changes: green = became pulp, red = lost pulp, yellow = other">
@@ -609,6 +613,12 @@ export default function App() {
                     {corrected && <option value="diff">Mask changes</option>}
                   </select>
                 )}
+                    </label>
+                    <label>Opacity <input type="range" min="0.1" max="1" step="0.05" value={maskOpacity} onChange={e => setMaskOpacity(+e.target.value)} aria-label="Mask opacity" /></label>
+                    <button type="button" className="ghost" disabled={locked || busy} onClick={() => setTab("doctor")}>Edit mask</button>
+                    <small>Paint edits and undo controls are in the clinician panel.</small>
+                  </div>
+                </details>}
                 <button className={showCanals ? "on" : ""} onClick={() => setShowCanals(!showCanals)}>Canals</button>
                 </ToolGroup>
                 {attLayers.length > 0 && (
