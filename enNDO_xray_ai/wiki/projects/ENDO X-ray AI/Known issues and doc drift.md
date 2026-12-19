@@ -1,6 +1,6 @@
 ---
 date: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-19
 type: issue-log
 status: open
 tags: [issue-log, risk]
@@ -38,3 +38,12 @@ Traps found while reading [[ENDO X-ray AI]] on 2026-11-22. Each comes from the f
 
 The vault folder `enNDO_xray_ai/` sits inside the repo and is neither committed nor ignored (as of 2026-11-22).
 <!-- @generated:end -->
+
+## Current frontend verification limits (2026-12-19)
+
+- Current UI work is in `cv_agent/`, not the older `endo_agent/` paths described in some 2026-11-22 planning notes. See [[Architecture - Clinician workspace]].
+- `npm.cmd --prefix cv_agent/web run build` and `npm.cmd --prefix cv_agent/web test` pass; the Node test command reports 3 passing checks. The production build still reports Cornerstone codec externalization and a large-bundle warning.
+- The `cv_agent/tests/test_sessions.py` doctor round-trip test exceeded 30 seconds and was stopped. Do not report the Python session suite as passing.
+- The app server on 127.0.0.1:7861 could not be restarted from the sandbox because the port was already bound; sandbox HTTP calls could not reach the backend. The latest findings popup and clinician side tabs are build-verified but not visually checked with a loaded case.
+- Endodontist review and full clinical validation are not done.
+- Correction to the older note above: the `enNDO_xray_ai/` vault is tracked within this repository in the current branch; do not assume it is untracked.

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-19
 type: plan
 status: draft
 tags: [plan, endo-agent]
@@ -81,3 +81,11 @@ The page was rebuilt as a professional single-page app. This replaces the origin
 **Commands:** `cd endo_agent/web`, then `npm ci`, `npm run dev` (proxies `/api` to `ENDO_API`, default http://127.0.0.1:8000), `npm test`, `npm run build`.
 
 **Skills installed for this work (project level, `.claude/skills/`, pinned in `skills-lock.json`):** `anthropics/skills@frontend-design` (1.2M installs), `vercel-labs/agent-skills@vercel-react-best-practices` (922.9K installs) and `google-labs-code/stitch-skills@react-vite-dashboard` (7.1K installs). All three are Markdown only; no scripts. Source: https://skills.sh/ (as of 2026-11-22). The Stitch and Web3 parts of the last skill were not used.
+
+## Current workspace implementation (`cv_agent/`, 2026-12-19)
+
+This page documents the earlier `endo_agent/` design and deployment checks. The newer `cv_agent/` UI is a distinct current implementation; see [[Architecture - Clinician workspace]] for its source map and diagram. It uses a React + TypeScript + Vite frontend with Cornerstone and a FastAPI service in `cv_agent/server.py`.
+
+Current front-end interactions: shared Analysis/Annotation canvas; grouped annotation tool rail; reviewer workflow stack; clinician side tabs for Tools, Segmentation, Canals, Roots and Diagnosis; and a dismissible animated Findings popup with SVG icons. Clinician annotations retain Cornerstone geometry and per-item metadata on save/reopen. The current frontend commands are `npm.cmd --prefix cv_agent/web run build` and `npm.cmd --prefix cv_agent/web test` (3 frontend checks).
+
+Verification boundary: a prior disposable-DICOM walkthrough checked mode switching. The newer popup and side tabs passed the production build, but no browser session could load API case data in the sandbox. The Python doctor-session test timed out at 30 seconds. A full upload/annotation/mask/save/reopen trial and endodontist review remain open. Do not carry forward the 2026-11-22 container test as evidence that the newer `cv_agent/` service was container-tested.

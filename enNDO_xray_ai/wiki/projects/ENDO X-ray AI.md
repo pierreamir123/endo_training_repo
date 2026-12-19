@@ -1,6 +1,6 @@
 ---
 date: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-19
 type: project
 status: active
 tags: [project, dental, segmentation, deep-learning]
@@ -29,6 +29,7 @@ Semantic segmentation of periapical (intraoral) dental X-rays. A [[PRNet]] model
 
 ## Read next
 - [[Architecture - Overview]]: how the parts fit together
+- [[Architecture - Clinician workspace]]: current `cv_agent/` React/FastAPI runtime, canvas, annotation tabs, popup, records and verification limits
 - [[Architecture - segmentation_model]]: the training package, file by file
 - [[Architecture - Key decisions]]: what was decided and when
 - [[Training runs]]: checkpoints, scores, and which ones can be compared
@@ -38,6 +39,17 @@ Semantic segmentation of periapical (intraoral) dental X-rays. A [[PRNet]] model
 - Run the `none` / `ahe` / `enhance` comparison the uncommitted code was written for, on the 5-class setup.
 - Work through what is still open in [[Known issues and doc drift]].
 <!-- @generated:end -->
+
+## Current application status (2026-12-19)
+
+The active engineering branch is `annotation-mode`, synced to `origin/annotation-mode` through commit `0f2cf85`. The current clinician-facing app lives in `cv_agent/`; the older `endo_agent/` and its planned LangGraph workflow in the numbered Plan notes describe a separate implementation lineage. Do not use those older paths as the current UI source of truth.
+
+- The React/Vite frontend now has Analysis and Annotation modes sharing one Cornerstone canvas, grouped tools/shortcuts, a derived workflow stack, and a clinician record panel organized as side tabs (Tools, Segmentation, Canals, Roots, Diagnosis).
+- Findings open in an animated canvas popup with SVG controls; choosing a finding focuses the corresponding viewer region. Annotation record metadata is merged by Cornerstone UID and retained with geometry.
+- Build and three frontend checks pass. Python session tests and the complete annotation/save browser workflow remain unverified; endodontist review and clinical validation are outstanding.
+- Read [[Architecture - Clinician workspace]] for module ownership, state/data flow, SVG/animation behavior, API persistence, a Mermaid diagram, current test results, and known limits.
+
+The vault files are committed in the repository. The installer, ticket PDFs and annotation walkthrough video in the working tree are unrelated untracked files; they were not included in the recent commits.
 
 ## Plan
 Planning documents for the clinic decision-support tool are in [[00 Start Here]] (folder `Plan/`, written 2026-11-22). Status of the build is tracked there, not in this note.

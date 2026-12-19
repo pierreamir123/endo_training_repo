@@ -1,6 +1,6 @@
 ---
 date: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-19
 type: plan
 status: draft
 tags: [plan, endo-agent]
@@ -71,3 +71,9 @@ Implemented in `endo_agent/graph.py` and `report.py`; tests cover pause, restart
 - Bad answers to either pause re-ask up to 5 times, with the reason in the payload.
 - `LLM_MODE` accepts only `template` or `gemini-dev`. In `gemini-dev` a patient case raises `PermissionError` before any import or client. Tests use a stub; **Gemini was never called** and no API key is stored in the repo.
 - Outcome log: `endo_data/outcomes.jsonl` (case id, source, tooth, evidence level, risk, accepted, canals found, working length; no notes).
+
+## Current `cv_agent/` implementation note (2026-12-19)
+
+This older `endo_agent/` LangGraph design is not the source of truth for the current interactive app. The active `cv_agent/` workflow is described in [[Architecture - Clinician workspace]]: React/Vite + Cornerstone client, FastAPI session endpoints, supervisor/orchestrator progress and budgets, event/replay UI, manual annotation fallback, and clinician review. Current code paths include `cv_agent/web/src/App.tsx`, `cv_agent/web/src/Viewer.tsx`, `cv_agent/server.py` and `cv_agent/agent.py`.
+
+The findings popup and clinician side tabs are implemented and pushed in `annotation-mode` through `0f2cf85`. Frontend build and three frontend checks pass. Python session tests, full live save/reopen workflows and endodontist review remain open; do not infer clinical suitability from the UI implementation.

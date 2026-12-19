@@ -1,6 +1,6 @@
 ---
 date: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-19
 type: architecture-overview
 tags: [architecture-overview, architecture]
 project: "[[ENDO X-ray AI]]"
@@ -46,3 +46,22 @@ flowchart LR
 - ML engineer training and comparing segmentation models.
 - Dental or endodontic researcher reviewing overlays and per-class scores.
 <!-- @generated:end -->
+
+## Current clinician application (2026-12-19)
+
+The model-training map above is only the `segmentation_model/` part of the repository. The current interactive application is `cv_agent/`: FastAPI session/API service plus a React, TypeScript, Vite and Cornerstone single-page workspace. See [[Architecture - Clinician workspace]] for detailed modules, persistence, workflow and verification boundaries.
+
+```mermaid
+flowchart LR
+  A[Mode chooser] --> B[Case and selected tooth]
+  B --> C[Shared Cornerstone viewer]
+  C --> D[Analysis: supervisor, agent events and replay]
+  D --> E[Findings popup and evidence]
+  C --> F[Annotation side tabs]
+  F --> G[Marks, masks, canal/root records and diagnosis]
+  E --> H[Clinician review]
+  G --> H
+  H --> I[FastAPI doctor record save/reopen]
+```
+
+The frontend build and three frontend checks pass on pushed commit `0f2cf85` (`annotation-mode`). Full Python session tests and the endodontist review have not been completed. This implementation is an engineering prototype, not clinical validation.

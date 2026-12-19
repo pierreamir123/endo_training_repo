@@ -1,6 +1,6 @@
 ---
 date: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-19
 type: adr
 tags: [adr, decision]
 decision: "Log of the main technical decisions in ENDO X-ray AI"
@@ -43,3 +43,11 @@ Commit `8b6db9c`. Denture Crown, Implant, Orthodontic Devices and Apical Periodo
 ## Uncommitted as of 2026-11-22: Switchable preprocessing
 `PRAD_PREP=none|ahe|enhance` for an A/B comparison. `enhance` is described as "after TV-CLAHE for endodontic radiographs, PMC12347500" (stated in the code; the paper was not checked). It skips flat-field correction and uses half-strength equalization to keep metal bright (stated).
 <!-- @generated:end -->
+
+## 2026-12-19: Keep Analysis and Annotation on one shared Cornerstone viewer
+
+The current `cv_agent/` workspace changes inspectors in place so the same case and camera survive mode switches. Annotation tools and shortcuts share a registry; findings are an overlay popup on that canvas; clinician tasks are grouped in side tabs. This decision is implemented in React rather than the older `endo_agent/` design described in [[07 Web and Deployment]]. Details and remaining verification are in [[Architecture - Clinician workspace]].
+
+## 2026-12-19: Persist annotation metadata alongside Cornerstone geometry
+
+Image annotation records are reconciled by Cornerstone annotation UID. The frontend retains stable UI record ID, label, source, tooth/root/canal association, visibility and review state while replacing geometry from live Cornerstone events. The backend's `list[dict]` storage preserves those extra fields without a destructive schema migration. See `cv_agent/web/src/api.ts` and [[Architecture - Clinician workspace]].

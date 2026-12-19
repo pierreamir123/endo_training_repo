@@ -1,6 +1,6 @@
 ---
 date: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-19
 type: plan
 status: draft
 tags: [plan, endo-agent]
@@ -59,3 +59,7 @@ Related: [[ENDO X-ray AI]], [[Architecture - Overview]], [[Training runs]].
 
 ## Build status (2026-11-22)
 The software in WP0-WP12 exists in `endo_agent/` and passes 43 local tests; see [[09 Roadmap]] for the table and [[05 Analysis Pipeline]] for the limits found. Container image built and tested. Not done: segmentation training, bench study, risk calibration, pilot. The tool is **not validated**.
+
+## Current `cv_agent/` workspace status (2026-12-19)
+
+The current interactive app has since evolved in the separate `cv_agent/` tree. Its React/Vite + Cornerstone client has shared Analysis/Annotation modes, a grouped canvas tool rail, a clinician record side-tab menu, an animated findings popup, and FastAPI-backed case/doctor records. See [[Architecture - Clinician workspace]] and [[07 Web and Deployment]] for the as-built map. On pushed `annotation-mode` commit `0f2cf85`, the frontend build and three frontend checks pass. The Python session suite and full live save/reopen workflow are not verified, and the work is not clinically validated.

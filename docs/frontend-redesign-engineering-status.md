@@ -20,6 +20,7 @@ Updated: 2026-12-19
 - Mask options include source, visibility, opacity, and edit navigation; the popover closes on outside click or Escape. Existing manual/SAM correction and per-edit undo remain available.
 - Clinician records support multiple canal traces, root morphology, canal configuration, and explicit uncertain values. Measurement tools warn when spacing is unavailable.
 - Candidate findings, supporting evidence, and clinician feedback are extracted into `cv_agent/web/src/workspace/FindingsPanel.tsx`; selecting a finding continues to focus the shared viewer.
+- Findings now open in an SVG-accented, animated canvas popup with Escape/backdrop dismissal. The clinician panel groups Tools, Segmentation, Canals, Roots and Diagnosis into keyboard-navigable side tabs, switching to a horizontal rail on narrow screens.
 
 ## Verification and remaining rollout checks
 
