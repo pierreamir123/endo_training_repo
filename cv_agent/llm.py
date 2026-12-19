@@ -57,7 +57,7 @@ def claude_model():
 
 def nvidia_model(public):
     """-> the NVIDIA-hosted model of REVIEW_MODEL=nvidia:<id>, only for a case marked public (NVIDIA's trial terms
-    forbid health data, see try_nvidia.py); otherwise None."""
+    forbid health data, see scripts/try_nvidia.py); otherwise None."""
     load_env()
     kind, _, name = os.environ.get("REVIEW_MODEL", "").partition(":")
     if kind != "nvidia" or not public:

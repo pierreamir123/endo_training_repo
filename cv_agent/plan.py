@@ -40,7 +40,8 @@ def curve_word(deg):
 
 
 def facts(d):
-    r = json.load(open(os.path.join(d, "result.json")))
+    with open(os.path.join(d, "result.json"), encoding="utf-8") as result_file:
+        r = json.load(result_file)
     mm = r.get("mm_per_px")
     s = seen(d, r)
     lines = ["## Measured facts for the plan", ""]
@@ -58,7 +59,7 @@ def facts(d):
     if "implant" in s:
         lines.append("- The segmentation shows an IMPLANT near this tooth: make sure the selection is a natural tooth.")
     if "periapical radiolucency" in s:
-        lines.append("- A PERIAPICAL RADIOLUCENCY lies near the apex: expect a periapical lesion; plan an interappointment dressing or a longer disinfection, and a follow-up film.")
+        lines.append("- The segmentation suggests a possible periapical radiolucency near the tooth. Inspect the original image and describe uncertainty. A clinician must assess the cause with the examination and pulp testing; the segmentation does not establish a diagnosis or treatment.")
     # a canal the agent redrew has no working length of its own: borrow the crown-to-orifice part from the others
     delta = [c["working_length_est_mm"] - c["length_mm"] for c in r["canals"] if c.get("working_length_est_mm") and c.get("length_mm")]
     extra = float(np.median(delta)) if delta else None

@@ -96,7 +96,7 @@ minutes to build cache, then ~25 min/epoch — start with `--epochs 30` or run o
 
 Premolar + molar canal analysis: deepagents agent that writes/runs CV code in a Docker sandbox, on top of PRNet.
 UI: `cv_agent\run.ps1` (`-Build` rebuilds the web UI; also `test.ps1`, `try_nvidia.ps1`, `make app`) or `python cv_agent/server.py` → http://127.0.0.1:7861 (FastAPI serving the built React app; rebuild the
-frontend with `npm run build` in `cv_agent/web` after UI changes). Check: `python cv_agent/test_agent.py` (no LLM).
+frontend with `npm run build` in `cv_agent/web` after UI changes). Check: `python cv_agent/tests/test_agent.py` (no LLM).
 
 - `server.py` — upload (DICOM/JPG/PNG → anonymous Secondary-Capture DICOM + segmentation + tooth instances,
   `teeth.npy`), `select` ({teeth: [ids]} → union saved as `tooth.npy`), `run` (SSE stream of structured agent
@@ -192,10 +192,10 @@ frontend with `npm run build` in `cv_agent/web` after UI changes). Check: `pytho
   (`mask_auto.npy` keeps the untouched model + GMM mask; `mask_edits.json` is replayed onto it, so undo/reset are free;
   teeth are re-split, so the tooth must be selected again). Saving writes `doctor_mask.png` (PRAD palette) to `training_data/` —
   `mask_changes.png` is rebuilt after each edit (GMM + dentist changes vs the raw model); unlike `pseudo_mask.png`, that one IS a label (the model misses root tips: see `refine.py` docstring). `GET /api/status` = Docker / reviewer model / Gemini.
-- `try_nvidia.py` — reviewer on NVIDIA free `nemotron-3.5-super-vl` for PUBLIC dataset stems only (`NVIDIA_API_KEY`);
+- `scripts/try_nvidia.py` — reviewer on NVIDIA free `nemotron-3.5-super-vl` for PUBLIC dataset stems only (`NVIDIA_API_KEY`);
   NVIDIA trial terms forbid health/personal data, so the app never routes patient uploads there.
 - `agent_tools.py` — lead-agent extras: no computer-use / marking tool (removed at the user's request: it looped and placed points badly).
-  `eval_gemini.py` scores Gemini Decision 1 on public images only. `limit_images` (server takes ≤6), `retry_loops` (cut-off repetition / malformed tool call → ask again).
+  `scripts/eval_gemini.py` scores Gemini Decision 1 on public images only. `limit_images` (server takes ≤6), `retry_loops` (cut-off repetition / malformed tool call → ask again).
   `TodoListMiddleware` must be added explicitly (deepagents 0.7.44 has no `write_todos`). `llm.py` caps replies
   (`max_tokens`); `sandbox.read` must not truncate (it broke image `read_file`).
 - Deps pinned in `cv_agent/requirements.txt` (Python) and `cv_agent/web/package.json` (exact versions).

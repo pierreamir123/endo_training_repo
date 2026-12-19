@@ -43,4 +43,4 @@ app-check:
 	powershell.exe -NoProfile -File cv_agent/test.ps1 -Offline
 
 try-nvidia:
-	cd cv_agent && "$(PY)" try_nvidia.py $(ARGS)
+	"$(PY)" cv_agent/scripts/try_nvidia.py $(ARGS)

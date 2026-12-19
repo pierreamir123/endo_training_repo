@@ -1232,7 +1232,7 @@ def main():
     }
     notes = []
     if findings["apical_periodontitis"]:
-        notes.append("apical periodontitis segmented at this tooth's apex")
+        notes.append("possible apical radiolucency suggested by segmentation; verify on the film and clinically")
     prior = PRIORS.get(fdi)
     if fdi and not prior:
         notes.append(f"FDI {fdi}: no anatomy prior (premolars and molars only)")
@@ -1260,7 +1260,7 @@ def main():
                          "inside (an oval or C-shaped canal can look the same); confirm with a shifted view or CBCT")
     for f in fb_out:
         where = f" {f['from_orifice_mm']} mm from the orifice" if f["from_orifice_mm"] is not None else ""
-        notes.append(f"fast break ({f['kind']}){where}: radiographic sign of a canal split - search below it")
+        notes.append(f"fast break candidate ({f['kind']}){where}: inspect below it for a possible canal split or image artifact")
     if proj != "straight" and len(canals) >= 2:
         notes.append(f"{proj}-shifted view: apply SLOB - the canal that moved with the tube shift is lingual")
     tooth_len = float(s1 - s0)

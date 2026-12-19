@@ -154,6 +154,8 @@ def locate(review, model, boxes):
     content = [{"type": "text", "text": """Locate the outer tip of each named root using the X-ray only.
 Follow both outside margins until they meet. The left half shows contrast enhancement and the right half
 shows the same crop with full-image grid coordinates. Do not assume the tip is at the center.
+Use the film rather than traces or model overlays. If the root margins are cropped, obscured or do not clearly
+converge, return null. The radiographic apex is not proof of the location of the foramen or constriction.
 Return only JSON with one item per root: {"roots":[{"root":1,"tip":[x,y],"evidence":"describe both margins"}]}.
 Use null for the tip if the margins cannot be followed. Coordinates must use the grid, not crop pixels."""}]
     for root, box in boxes.items():

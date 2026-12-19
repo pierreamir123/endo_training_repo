@@ -3,7 +3,7 @@
 NVIDIA's trial terms forbid personal / health data, so patient uploads never go there: this script takes dataset
 stems, not file paths, and the app itself cannot select NVIDIA. Needs NVIDIA_API_KEY in the repo-root .env.
 
-    python try_nvidia.py 1-1-2 1031-1087-5213
+    python cv_agent/scripts/try_nvidia.py 1-1-2 1031-1087-5213
 """
 import json
 import os
@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import agent
 from llm import REPO
 

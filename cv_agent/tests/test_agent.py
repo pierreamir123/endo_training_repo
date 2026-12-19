@@ -1,4 +1,4 @@
-"""Self-check, no LLM:   python cv_agent/test_agent.py
+"""Self-check, no LLM:   python cv_agent/tests/test_agent.py
 
 1. synthetic premolar, 2 canals, only one in the mask -> canal-trace must find the other as hidden (Vertucci IV)
    with --methods all: at least 3 methods agree on it, and the intermediate maps are written to <case>/maps
@@ -13,7 +13,8 @@ import tempfile
 import cv2
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
 TRACE = os.path.join(HERE, "skills", "canal-trace", "trace.py")
 
 
@@ -151,7 +152,7 @@ def session_real(d, mask, x, y):
     from fastapi.testclient import TestClient
     import server
     import agent
-    from test_sessions import events
+    from tests.test_sessions import events
     folder = Path(d)
     teeth = server.canal_trace.tooth_instances(mask)
     np.save(folder / "teeth.npy", teeth)

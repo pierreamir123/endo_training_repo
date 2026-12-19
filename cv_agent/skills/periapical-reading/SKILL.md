@@ -41,8 +41,8 @@ Each of these is a reason to **search**, not proof. A suspicion with no line on 
 
 ## Where a canal should end
 - It should reach close to the root tip. A trace stopping at mid-root is usually incomplete, or the canal is calcified.
-- It normally does **not** reach the very tip: the narrowest point is usually 0.5-1.0 mm short of the foramen, and the
-  foramen itself is often off to one side of the anatomical apex. Do not extend a trace into bone to touch the tip.
+- The apical constriction and foramen cannot be located reliably from a single radiograph. The foramen may be displaced
+  from the anatomical apex. Do not extend a trace into bone to touch an estimated tip.
 - If the last part is invisible, end the trace where the line ends and say so.
 
 ## Shape

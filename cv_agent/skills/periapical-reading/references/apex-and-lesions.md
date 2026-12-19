@@ -9,14 +9,12 @@
   less certain [AAE].
 
 ## Periapical bone
-- Normal: an even, thin ligament space and an intact white lamina dura all the way around the root tip.
+- Assess the visible ligament space and lamina dura. Image quality, projection and superimposed anatomy can obscure either structure.
 - Suggests tooth-related disease: a break in the lamina dura that is continuous with a dark area [Palazzolo2014].
-- Suggests anatomy instead: the dark area overlaps the apex but the ligament space and lamina dura can still be followed
-  intact through it. The classic case is the mental foramen over a lower second premolar [Palazzolo2014].
+- Consider anatomy when a dark area overlaps an apex. The mental foramen near a lower premolar is one possible mimic [Palazzolo2014]. The visible ligament space and lamina dura can help the differential but are not definitive alone.
 - Below the lower molar apices, a soft dark area without a clear border can be the submandibular gland depression, a
   normal finding [Palazzolo2014].
 - Report a dark area as "periapical radiolucency at the <root> apex" or "probable anatomy", never as a diagnosis.
 
 ## Structures close to the apex
-- The AAE form grades the distance from the apices to the inferior alveolar nerve or mental foramen: 5 mm or more low,
-  3-5 mm moderate, under 3 mm high difficulty [AAE]. Mention it when an apex sits on or next to either.
+- Note visible overlap or proximity to the mandibular canal or mental foramen as uncertain on a 2-D film. Do not infer a three-dimensional separation or assign millimeter distances without reliable calibration and suitable imaging.

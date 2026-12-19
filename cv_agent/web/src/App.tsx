@@ -775,7 +775,7 @@ function Curve({ deg }: { deg: number }) {
 }
 
 const KINDS: [string, string][] = [["two", "possible 2 canals"], ["accepted", "visible"], ["hidden", "hidden"], ["maybe", "to confirm"], ["break", "fades out"]];
-const SEEN_ICONS: Record<string, string> = { "root canal filling": "▮", filling: "◧", crown: "♛", "apical periodontitis": "◎" };
+const SEEN_ICONS: Record<string, string> = { "root canal filling": "▮", filling: "◧", crown: "♛", "possible apical radiolucency": "◎" };
 
 /** one finding: thumbnail + a plain line; click zooms the X-ray to it, the numbers stay under Details */
 function FindingCard({ f, meta, r, sel, pick, setHot, children }: {
@@ -832,7 +832,7 @@ function Findings({ r, meta, items, sel, pick, setHot, final }: {
   const [comment, setComment] = useState("");
   const [sent, setSent] = useState("");
   const curv = (a: number) => (a < 5 ? "straight" : a <= 20 ? "moderate" : "severe");
-  const seen = Object.entries(r.findings ?? {}).filter(([, v]) => v === true).map(([k]) => k.replace(/_/g, " "));
+  const seen = Object.entries(r.findings ?? {}).filter(([, v]) => v === true).map(([k]) => k === "apical_periodontitis" ? "possible apical radiolucency" : k.replace(/_/g, " "));
 
   async function send(verdict: "approve" | "correct") {
     const c = Object.fromEntries(Object.entries(corr).filter(([, v]) => v !== "").map(([k, v]) => [k, k === "vertucci_type" ? v : +v]));

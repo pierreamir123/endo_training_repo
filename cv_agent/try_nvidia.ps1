@@ -3,5 +3,5 @@
 #   .\cv_agent\try_nvidia.ps1 1-1-2 1031-1087-5213
 $py = "C:\Users\pierre bassily\miniconda3\envs\endo\python.exe"
 Push-Location $PSScriptRoot
-try { & $py try_nvidia.py @args } finally { Pop-Location }
+try { & $py scripts/try_nvidia.py @args } finally { Pop-Location }
 exit $LASTEXITCODE

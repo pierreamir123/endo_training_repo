@@ -75,7 +75,8 @@ def build_html(d):
       <p>{escape(c['paired'].get('reason') or 'Double-width dark band with two darker lines inside.')}</p>
       <p>Confirm with a second film, tube shifted about 20&deg; (SLOB rule), or CBCT if it would change treatment.
       This finding does not change the canal count above.</p></div></div>""" for c in r["canals"] if c.get("paired"))
-    found = [k.replace("_", " ") for k, v in (r.get("findings") or {}).items() if v is True]
+    found = ["possible apical radiolucency" if k == "apical_periodontitis" else k.replace("_", " ")
+             for k, v in (r.get("findings") or {}).items() if v is True]
     breaks = "".join(f"<li>{_v(b.get('kind'))}</li>" for b in r.get("fast_breaks") or [])
     prob = "".join(f"<tr><td>{escape(str(n))}</td><td>{round(100 * p)}%</td></tr>" for n, p in ((r.get("canal_count_probability") or {}).get("distribution") or {}).items())
     cid = os.path.basename(os.path.abspath(d))
