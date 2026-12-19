@@ -114,8 +114,8 @@ def request_roots(review, model, content, schema, boxes, landmarks=None):
         options = {}
         # Keep these two short JSON calls separate from the planner's generation settings.
         if getattr(model, "model_name", "") == "deepseek/deepseek-v4.1-flash-1017":
-            options = dict(timeout=seconds, max_completion_tokens=(12000 if attempt else 6000) if budget.open_ended else (1200 if locating else 2400),
-                           extra_body={"reasoning": {"effort": "none"}},
+            options = dict(timeout=seconds, max_completion_tokens=(12000 if attempt else 6000) if budget.open_ended else (3000 if locating else 4500),
+                           extra_body={"reasoning": {"effort": "low"}},
                            response_format={"type": "json_object"})
         message = HumanMessage(content=content)
         future = background(lambda m=message, kw=options: model.invoke([m], **kw))

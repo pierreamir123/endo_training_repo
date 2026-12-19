@@ -146,7 +146,7 @@ use ONLY the local tip supplied per crop."""
                                             *(block for k in inputs for block in previews[k])])
             options = {}
             if getattr(model,"model_name","") == "deepseek/deepseek-v4.1-flash-1017":
-                options = dict(extra_body={"reasoning":{"effort":"low" if budget.open_ended else "none"}}, max_completion_tokens=6000 if budget.open_ended else 2200)
+                options = dict(extra_body={"reasoning":{"effort":"low"}}, max_completion_tokens=6000 if budget.open_ended else 4000)
             reply = budget.wait(background(lambda m=message, kw=options: model.invoke([m], **kw)),end-4)
             problem = output_problem(reply)
             if problem:

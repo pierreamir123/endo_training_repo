@@ -196,7 +196,7 @@ class MaskTests(unittest.TestCase):
         self.assertEqual(set(landmarks), {1, 2})
         self.assertIn("Localizing roots separately", [e.get("title") for e in events])
         self.assertEqual(model.invoke.call_args_list[1].kwargs["max_completion_tokens"], 12000)
-        self.assertEqual(model.invoke.call_args_list[0].kwargs["extra_body"]["reasoning"]["effort"], "none")
+        self.assertEqual(model.invoke.call_args_list[0].kwargs["extra_body"]["reasoning"]["effort"], "low")
 
     def test_stop_before_request(self):
         model = Mock()

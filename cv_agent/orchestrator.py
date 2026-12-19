@@ -51,7 +51,7 @@ class Orchestrator:
         try:
             options = {}
             if getattr(model, "model_name", "") == "deepseek/deepseek-v4.1-flash-1017":
-                options = {"max_completion_tokens": 500, "extra_body": {"reasoning": {"effort": "none"}},
+                options = {"max_completion_tokens": 1500, "extra_body": {"reasoning": {"effort": "low"}},
                            "response_format": {"type": "json_object"}}
             reply = self.budget.wait(background(lambda: model.invoke([HumanMessage(content=prompt)], **options)), deadline, timeout=12)
             if not output_problem(reply):

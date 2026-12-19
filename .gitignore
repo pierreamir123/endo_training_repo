@@ -28,3 +28,4 @@ cv_agent/web/dist/
 cv_agent/training_data/
 cv_agent/vendor/
 cv_agent/models/
+cv_agent/eval/last.json
