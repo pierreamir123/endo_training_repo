@@ -667,6 +667,16 @@ export default function App() {
         </div>
 
         <aside>
+          <details className="workflow-stack" open>
+            <summary>Case workflow <span>{meta ? `${picked.length ? "Tooth selected" : "Select a tooth"}` : "Open an X-ray"}</span></summary>
+            <ol>
+              <li className={!meta ? "current" : "done"}><button onClick={() => fileRef.current?.click()}>Open case</button><small>{meta ? "Image loaded" : "DICOM, JPEG or PNG"}</small></li>
+              <li className={meta && !picked.length ? "current" : picked.length ? "done" : ""}><button disabled={!meta} onClick={() => setView("xray")}>Select tooth</button><small>{picked.length ? `${picked.length} selected` : "Choose one tooth"}</small></li>
+              <li className={phase === "running" ? "current" : result ? "done" : ""}><button disabled={!picked.length} onClick={() => setTab(mode === "analysis" ? "agent" : "doctor")}>{mode === "analysis" ? "Analyse" : "Annotate"}</button><small>{phase === "running" ? "Agent working" : result ? `${result.canal_count} canals found · review` : mode === "analysis" ? "Run selected tooth" : "Trace canals and roots"}</small></li>
+              <li className={result && result.review_status !== "reviewed" ? "current" : result?.review_status === "reviewed" ? "done" : ""}><button disabled={!result} onClick={() => setTab(result ? "findings" : "doctor")}>Review</button><small>{result?.review_status === "reviewed" ? "Reviewed" : result ? "Clinician review needed" : "Check traces and masks"}</small></li>
+              <li><button disabled={!meta} onClick={() => setTab("doctor")}>Save annotations</button><small>{rec.annotations?.length ?? 0} image marks · {rec.traces.length} canal traces</small></li>
+            </ol>
+          </details>
           <div className="setup">
             <ToothChart value={fdi} onChange={setFdi} disabled={!picked.length || locked} />
             <div className="seg3">
