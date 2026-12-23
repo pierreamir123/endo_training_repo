@@ -5,7 +5,7 @@ import CodeRuns from "./CodeRuns";
 
 const CODE = new Set(["execute", "write_file", "edit_file"]);  // code output is drawn only when the code says so (PLOT lines)
 import { itemBox, plotOf } from "./plot";
-import { answerOutline, type OutlineQuestion, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, samMask, select, undoMask, upload, reconcileAnnotations, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
+import { answerOutline, flagged, type OutlineQuestion, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, samMask, select, undoMask, upload, reconcileAnnotations, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
 import { history, useRec } from "./store";
 import ToothChart from "./ToothChart";
 import ToolGroup from "./ToolGroup";
@@ -379,7 +379,7 @@ export default function App() {
     }
     else if (e.type === "images") setImages((m) => ({ ...m, [e.attempt]: e.images }));
     else if (e.type === "layers") setLayers((m) => ({ ...m, [e.attempt]: e.layers }));
-    else if (e.type === "final") { setFinal(e); setPhase(e.result ? "done" : "error"); setStopping(false); setMsg(!e.result ? "No trace produced." : e.stopped ? "Analysis stopped. Showing what the agent had done so far." : e.result.verification_notes ? "Automatic review finished. Provisional findings are available." : e.result.review_status === "reviewed" ? "Review complete." : "Trace available without a completed review."); if (e.result?.verification_notes) { setSel(null); setShown(null); setTab("findings"); } else if (e.result && e.result.mask_review?.status !== "unresolved" && e.result.mask_review?.source !== "markup") setTab("findings"); }
+    else if (e.type === "final") { setFinal(e); setPhase(e.result ? "done" : "error"); setStopping(false); setMsg(!e.result ? "No trace produced." : e.stopped ? "Analysis stopped. Showing what the agent had done so far." : e.result.verification_notes ? "Automatic review finished. Provisional findings are available." : e.result.review_status === "reviewed" ? "Review complete." : e.result.review_status === "flagged" ? `Review finished. Check ${flagged(e.result)}: the agents did not accept them.` : "Trace available without a completed review."); if (e.result?.verification_notes) { setSel(null); setShown(null); setTab("findings"); } else if (e.result && e.result.mask_review?.status !== "unresolved" && e.result.mask_review?.source !== "markup") setTab("findings"); }
     else if (e.type === "error") { setPhase("error"); setMsg(e.message); }
   }
 
@@ -441,7 +441,7 @@ export default function App() {
       <main>
         <div className="stagewrap">
         <StatusBar frames={frames} todos={todos} running={phase === "running"} t0={times.t0} t1={times.t1} follow={follow} setFollow={setFollow} bounded={steps.some(s => s.title === "Orchestrator budget")}
-          hint={phase === "done" ? (result?.verification_notes ? "Verification checklist ready" : result?.review_status === "reviewed" ? "Review complete" : "Trace only / review incomplete") : phase === "error" ? "Stopped" : phase === "ready" ? "Ready to analyse" : phase === "uploading" ? "Reading the X-ray" : meta ? "Select a tooth" : "Open an X-ray to start"} />
+          hint={phase === "done" ? (result?.verification_notes ? "Verification checklist ready" : result?.review_status === "reviewed" ? "Review complete" : result?.review_status === "flagged" ? `Check ${flagged(result)}` : "Trace only / review incomplete") : phase === "error" ? "Stopped" : phase === "ready" ? "Ready to analyse" : phase === "uploading" ? "Reading the X-ray" : meta ? "Select a tooth" : "Open an X-ray to start"} />
         <section className="stage"
           onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
           {meta && (
@@ -718,7 +718,7 @@ export default function App() {
             <div className="feed">
               {phase === "error" && <div className="err">{msg}</div>}
               <section className="agent-overview" aria-label="Agent progress">
-                <div className="agent-overview-head"><strong>Review progress</strong><span className={`agent-state ${phase === "running" ? "active" : ""}`}>{phase === "running" ? "Running" : phase === "error" ? "Needs attention" : final?.result?.review_status === "reviewed" ? "Reviewed" : final ? "Incomplete" : "Ready"}</span></div>
+                <div className="agent-overview-head"><strong>Review progress</strong><span className={`agent-state ${phase === "running" ? "active" : ""}`}>{phase === "running" ? "Running" : phase === "error" ? "Needs attention" : final?.result?.review_status === "reviewed" ? "Reviewed" : final?.result?.review_status === "flagged" ? "Flagged" : final ? "Incomplete" : "Ready"}</span></div>
                 <p role="status" aria-live="polite">{phase === "running" ? (todos.find(t => t.status === "in_progress")?.content || "Preparing the review") : msg || "Select a tooth and start an analysis."}</p>
                 {steps.some(s => s.title === "Orchestrator budget") && <p className="agent-budget">Maximum 10 minutes · 36 review turns · 24 agent code runs</p>}
               </section>

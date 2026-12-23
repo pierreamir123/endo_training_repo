@@ -4,6 +4,7 @@ import re
 
 from paths import SKILLS
 
+INLINE = 6000  # characters
 ROLE_SKILLS = {
     "engineer": ["cv-engineer", "canal-trace", "trace-lab", "trace-edit", "root-measurement"],
     "endodontist": ["endo-critique", "two-canals", "apical-radiograph", "periapical-reading"],
@@ -12,10 +13,17 @@ ROLE_SKILLS = {
 
 
 def skill_block(role):
-    """the prompt part that lists a role's skills; the agent reads the file when it needs it"""
-    lines = ["Your skills (read the file before you do that kind of work):"]
+    """a role's skills as prompt text: each file read costs a model turn, so only the long ones stay files"""
+    full, files = [], []
     for name in ROLE_SKILLS[role]:
         with open(os.path.join(SKILLS, name, "SKILL.md"), encoding="utf-8") as f:
-            found = re.search(r"^description:\s*(.+)$", f.read(), re.M)
-        lines.append(f"- /skills/{name}/SKILL.md: {found[1] if found else name}")
-    return "\n".join(lines)
+            text = f.read()
+        path = f"/skills/{name}/SKILL.md"
+        if len(text) <= INLINE:
+            full.append(f"## Skill {name} ({path})\n\n" + re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S).strip())
+        else:
+            found = re.search(r"^description:\s*(.+)$", text, re.M)
+            files.append(f"- {path}: {found[1] if found else name}")
+    if files:
+        full.append("Longer skills, read the file only when you need it:\n" + "\n".join(files))
+    return "Your skills. The text below is complete: do not open these files again.\n\n" + "\n\n".join(full)

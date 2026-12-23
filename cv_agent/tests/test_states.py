@@ -10,7 +10,8 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from tracing.review import Reviewer  # noqa: E402
+from metrics import measure  # noqa: E402
+from tracing.review import Reviewer, _kinks, _smooth  # noqa: E402
 from tracing.states import Board  # noqa: E402
 
 PATH = [[150, 60], [165, 190], [150, 340]]
@@ -112,6 +113,61 @@ class BoardTest(unittest.TestCase):
         r.board.record_review(1, [("C1", "accept", ""), ("C2", "redo", "wrong")])
         out = r.guarded(("del", "C1"), lambda: r.delete_trace("C1", "x"), "C1")
         self.assertTrue(out.startswith("Rejected"), out)
+
+
+class RedrawTest(unittest.TestCase):
+    def test_snap_jitter_is_smoothed_away(self):
+        y = np.arange(0, 400.0)
+        jagged = np.c_[150 + 14 * np.sign(np.sin(y / 14)), y]
+        self.assertGreaterEqual(_kinks(jagged), 3)
+        smooth = _smooth(jagged)
+        self.assertLess(_kinks(smooth), 3)
+        np.testing.assert_array_equal(smooth[[0, -1]], jagged[[0, -1]])
+
+    def misplaced(self):
+        r = reviewer()
+        r.set_trace("C1", 1, PATH, "x")
+        r.result["canals"][0]["centreline"] = [[205, y] for y in range(60, 341, 20)]
+        return r
+
+    def test_better_line_may_move_far_from_a_wrong_one(self):
+        self.assertTrue(self.misplaced().set_trace("C1", 1, PATH, "the real line").startswith("C1 drawn"))
+
+    def test_refusals_count_per_canal_and_round(self):
+        r = reviewer()
+        r.board = Board([1], outline=False)
+        bad = lambda cid, n: r.guarded(("set", cid, n), lambda: "Rejected: no", cid, 1)  # noqa: E731
+        for n in range(3):
+            bad("C1", n)
+        self.assertIn("closed", bad("C1", 9))
+        self.assertEqual(r.closed(), {"C1"})
+        self.assertEqual(bad("C2", 1), "Rejected: no")
+        r.board.record_report(1, [("C1", "kept", "x")], r.closed())
+        r.board.record_review(1, [("C1", "redo", "wrong")])
+        self.assertEqual(r.closed(), set())
+        self.assertEqual(bad("C1", 10), "Rejected: no")
+
+    def test_new_canal_allowed_in_a_redo_round(self):
+        b = Board([1], outline=False)
+        b.record_report(1, [("C1", "kept", "x"), ("C2", "kept", "x")])
+        b.record_review(1, [("C1", "redo", "follows C2"), ("C2", "accept", "")])
+        self.assertIsNone(b.refuse("set", "C3", 1, 1))
+        self.assertIn("only C1", b.refuse("set", "C2", 1, 1))
+
+    def test_closed_redo_ends_the_loop_flagged(self):
+        b = Board([1], outline=False)
+        b.record_report(1, [("C1", "kept", "x")])
+        b.record_review(1, [("C1", "redo", "wrong path")])
+        b.record_report(1, [("C1", "could not redraw", "x")], {"C1"})
+        self.assertEqual(b.state[1], "anatomy")
+        b.record_anatomy(1, [("C1", "redo", "wrong path")])
+        self.assertIsNone(b.done_blocker())
+        self.assertEqual(b.status()["C1"][0], "flagged")
+
+    def test_one_length_everywhere(self):
+        r = reviewer()
+        r.set_trace("C1", 1, PATH, "x")
+        self.assertAlmostEqual(r.result["canals"][0]["length_px"], measure.tooth(r)[0]["length_px"], delta=0.2)
 
 
 class MaskGateTest(unittest.TestCase):

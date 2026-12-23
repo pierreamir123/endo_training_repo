@@ -87,6 +87,14 @@ def canal(gray, tooth, points, mmpp, crown_px=None):
     }
 
 
+def sync(review):
+    """write the measured numbers into the current result -> the rows of tooth()"""
+    rows = tooth(review)
+    for c, row in zip(review.result["canals"], rows):
+        c.update({k: row[k] for k in ("length_px", "length_mm", "working_length_est_mm", "schneider_deg")})
+    return rows
+
+
 def tooth(review):
     """one row per canal of a Reviewer's current result"""
     rows = []

@@ -51,6 +51,19 @@ def _kinks(path, step=40.0, limit=35.0):
     return len(_kink_xy(path, step, limit))
 
 
+def _smooth(path, sigma=25):
+    """the path without its small jumps; both ends stay where they are"""
+    p = np.asarray(path, float)
+    out = np.column_stack([np.convolve(np.pad(v, 3 * sigma, mode="reflect", reflect_type="odd"), _gauss(sigma), "valid") for v in p.T])
+    out[0], out[-1] = p[0], p[-1]
+    return out
+
+
+def _gauss(sigma):
+    k = np.exp(-0.5 * (np.arange(-3 * sigma, 3 * sigma + 1) / sigma) ** 2)
+    return k / k.sum()
+
+
 def _dist(a, b, q):
     """q-th percentile of the distance from line a to line b"""
     return float(np.percentile(np.linalg.norm(_dense(a)[:, None] - _dense(b)[None], axis=2).min(1), q))
@@ -90,7 +103,7 @@ class Reviewer:
         self.looks = 0  # new look pictures so far; before the first cv-engineer job only LOOK_PHASE are allowed
         self.notes = []  # what the agents wrote down with note(): the history keeps only the newest pictures
         self.delegated, self.need_delegate, self.deleg_refused = 0, False, 0  # cv-engineer jobs sent (agent.py turns the gate on)
-        self.fails, self.tried = 0, set()  # consecutive refused edits, and the refused calls themselves
+        self.fails, self.tried = {}, set()  # canal id -> (root, round, refusals in a row), and the refused calls themselves
         self.attempt = 0
         self.snapshots = []
         self.events, self.kinks, self.rejected_path = [], [], None  # for the live UI: one dict per edit call
@@ -124,6 +137,7 @@ class Reviewer:
 
     def _save(self):
         r = self.result
+        measure.sync(self)  # one set of numbers for the agents, the UI and the export
         # filter runs and two-canal verdicts change no trace, so the tracer's counts and types stay as they are
         edited = self.trace_edited
         for root in r["roots"]:
@@ -274,13 +288,13 @@ class Reviewer:
     # ---- edits -------------------------------------------------------------------------------------------------
     BUDGET, MAX_STACKS = 24, 16  # stacks are shared by every agent of the team
     LOOK_PHASE = 6  # includes three supplied apical views
-    MAX_FAILS = 3  # a weak model resent the same refused set_trace 80 times; after this many refusals in a row it must decide
+    MAX_FAILS = 3  # per canal and round: a weak model resent the same refused set_trace 80 times, so it must decide at some point
 
     acting = property(lambda self: getattr(self._caller, "acting", None), lambda self, v: setattr(self._caller, "acting", v))
     who = property(lambda self: getattr(self._caller, "who", None), lambda self, v: setattr(self._caller, "who", v))
 
     def guarded(self, key, fn, cid=None, root=None):
-        """run an edit; refuse a resend of a refused call, and stop edits after MAX_FAILS refusals in a row.
+        """run an edit; refuse a resend of a refused call, and close a canal for this round after MAX_FAILS refusals in a row.
         Every call also leaves one event (what was tried, what happened) for the live UI."""
         line = lambda: next((x["centreline"] for x in self.result["canals"] if x["id"] == cid), None)  # noqa: E731
         before, self.kinks, self.rejected_path = line(), [], None
@@ -288,7 +302,7 @@ class Reviewer:
         if not out:
             redo = self.board is not None and cid is not None and before is not None and self.board.is_redo(cid)
             old = copy.deepcopy(self.result["canals"]) if redo else None
-            out = self._guarded(key, fn)
+            out = self._guarded(key, fn, cid, root)
             if redo and not out.startswith("Rejected"):
                 out = self._keep_if_better(cid, old, out)
         rej = out.startswith("Rejected") or (cid is not None and line() == before)  # "No candidate R9" etc. changed nothing either
@@ -313,24 +327,35 @@ class Reviewer:
             return f"Rejected: the redrawn {cid} was worse than before (less dark line or a new check), so the old one is kept."
         return out
 
-    def _guarded(self, key, fn):
+    def _round(self, root):
+        return self.board.rounds.get((root, "trace"), 0) if self.board else 0
+
+    def closed(self):
+        """canals whose edits were refused MAX_FAILS times in a row in their root's current round"""
+        return {cid for cid, (root, rnd, n) in self.fails.items() if n >= self.MAX_FAILS and rnd == self._round(root)}
+
+    def _guarded(self, key, fn, cid=None, root=None):
         if self.pending_mask and key[0] not in ("mask", "extend_root"):
             return "Rejected: retrace the corrected mask first."
         if self.mask_open and key[0] in ("set", "acc", "del", "move", "ext", "trim"):
             return self.PHASE0
-        if self.fails >= self.MAX_FAILS:
-            return (f"Rejected: {self.fails} edits in a row were refused, so editing is closed. Do not edit again: finish with "
-                    "your report and list what you could not fix, so the dentist can.")
+        root = (self._canal(cid) or {}).get("root", root)
+        if cid in self.closed():
+            return (f"Rejected: {self.MAX_FAILS} edits in a row were refused, so editing {cid or 'this'} is closed for this round. "
+                    "Go on with your other canals, then report what you could not fix, so the dentist can.")
+        rnd = self._round(root)
+        last = self.fails.get(cid)
+        refused = (root, rnd, (last[2] if last and last[:2] == (root, rnd) else 0) + 1)
         if key in self.tried:
-            self.fails += 1
+            self.fails[cid] = refused
             return ("Rejected: you already sent exactly this and it was refused. Sending it again changes nothing. Change "
                     "the waypoints, use accept_candidate, or leave this canal as the tracer drew it and go on.")
         out = fn()
         if out.startswith("Rejected"):
-            self.fails += 1
+            self.fails[cid] = refused
             self.tried.add(key)
         else:  # the state changed, so an earlier refusal may no longer apply
-            self.fails = 0
+            self.fails.pop(cid, None)
             self.tried.clear()
         return out
 
@@ -371,11 +396,15 @@ class Reviewer:
             return "Rejected: a waypoint is outside the image."
         if np.array_equal(pts[0].astype(int), pts[-1].astype(int)):
             return "Rejected: the orifice and apex must be distinct."
-        path = self.snap(points) if snap else _dense(points, 1.0)
+        path = raw = self.snap(points) if snap else _dense(points, 1.0)
+        for sigma in (8, 16, 25) if snap else ():  # our own snap jumps between dark pixels: that is not the caller's zigzag
+            if _kinks(path) < 3:
+                break
+            path = _smooth(raw, sigma)
+        path = np.clip(path, 0, np.array(self.gray.shape[::-1]) - 1)
         spec = importlib.util.spec_from_file_location("canal_trace", os.path.join(HERE, "skills", "canal-trace", "trace.py"))
         ct = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(ct)
-        length = float(np.linalg.norm(np.diff(np.vstack([path[::5], path[-1]]), axis=0), axis=1).sum())
         sup = self.support(path)
         inside = float(self.tooth[path[:, 1].astype(int), path[:, 0].astype(int)].mean())
         self.rejected_path = path[:: max(1, len(path) // 40)].round(1).tolist()  # shown as a ghost if refused
@@ -391,6 +420,7 @@ class Reviewer:
             return f"Rejected: only {inside:.0%} of that path is inside the tooth.{where} Move the outside waypoints onto the root."
         keep = path[:: max(1, len(path) // 30)]
         keep = np.vstack([keep, path[-1:]]).round(1)
+        length = measure.resample(keep)[1]
         edge = cv2.distanceTransform(self.tooth.astype(np.uint8), cv2.DIST_L2, 5)
         if np.median(edge[path[:, 1].astype(int), path[:, 0].astype(int)]) < 12:
             return "Rejected: that path runs along the outer edge of the root (ligament space), which is not a canal."
@@ -402,7 +432,8 @@ class Reviewer:
         if sup < 0.4:
             return f"Rejected: only {sup:.0%} of that path is a dark line in the image. Look closer, or leave it out."
         for o in self.result["canals"]:
-            if o["id"] == canal_id and _dist(o["centreline"], keep, 75) > 30:
+            # a clearly better line may leave a wrong one, but only as far as its neighbour: further is another canal or the root wall
+            if o["id"] == canal_id and _dist(o["centreline"], keep, 75) > (60 if sup >= self.support(o["centreline"]) + 0.05 else 30):
                 return (f"Rejected: that is somewhere else than {canal_id}. To correct it, follow it; a different "
                         "canal needs a new id.")
             if o["id"] != canal_id and _dist(keep, o["centreline"], 50) < 12:
@@ -714,7 +745,7 @@ class Reviewer:
         self.pairs.clear()
         self.stack_cands.clear()
         self.tried.clear()
-        self.fails, self.backup = 0, None
+        self.fails, self.backup = {}, None
         self.result = new | {"ai_mask": True}
         self.changes.append("re-ran the tracer on the edited mask (earlier trace edits replaced)")
         if not self.staging:
@@ -1180,15 +1211,15 @@ def demo():
     r.sb.execute.return_value.exit_code = 0
     r.sb.download_files.return_value = [Mock(content=json.dumps(r.result))]
     assert r.retrace().startswith("Tracer re-run") and not r.pending_mask and not r.stack_cands
-    # loop guard: a refused call resent is refused as a repeat, 5 refusals in a row close editing, a good edit resets it
-    r.fails, r.tried = 0, set()
+    # loop guard: a refused call resent is refused as a repeat, MAX_FAILS refusals in a row close editing, a good edit resets it
+    r.fails, r.tried = {}, set()
     bad = lambda: r.guarded(("set", "C9", 1, "x", True), lambda: "Rejected: test")  # noqa: E731
     assert bad() == "Rejected: test" and "already sent" in bad()
     for _ in range(4):
         bad()
-    assert "editing is closed" in r.guarded(("other",), lambda: "ok")
-    r.fails = 0
-    assert r.guarded(("good",), lambda: "ok") == "ok" and r.fails == 0 and not r.tried
+    assert "is closed" in r.guarded(("other",), lambda: "ok")
+    r.fails.clear()
+    assert r.guarded(("good",), lambda: "ok") == "ok" and not r.fails and not r.tried
     t = {x.name: x for x in r.tools()}
     r.calls = r.BUDGET - 2
     assert "Budget: 1 tool call" in t["look"].invoke({"box": [0, 0, 9, 9]})[-1]["text"]
@@ -1236,7 +1267,7 @@ def demo():
     import threading
     import time
     from concurrent.futures import ThreadPoolExecutor
-    r.calls, r.fails, r._seen = 0, 0, lambda text, box=None, negative=False: (time.sleep(0.01), [{"type": "text", "text": text}])[1]
+    r.calls, r.fails, r._seen = 0, {}, lambda text, box=None, negative=False: (time.sleep(0.01), [{"type": "text", "text": text}])[1]
     with ThreadPoolExecutor(16) as ex:
         outs = list(ex.map(lambda i: t["look"].invoke({"box": [0, 0, 10, 10 + i]})[0]["text"], range(r.BUDGET + 4)))
     assert sum(o.startswith("Rejected") for o in outs) == 4 and r.calls == r.BUDGET + 4, (r.calls, outs)

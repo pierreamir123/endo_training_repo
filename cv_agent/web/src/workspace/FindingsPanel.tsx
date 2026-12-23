@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { sendFeedback, type Meta, type Result } from "../api";
+import { flagged, sendFeedback, type Meta, type Result } from "../api";
 import { Thumb } from "../Activity";
 import { METHOD_NAMES } from "../methodNames";
 import type { Finding } from "../frames";
@@ -96,6 +96,7 @@ export default function FindingsPanel({ r, meta, items, sel, pick, setHot, final
         <pre>{r.verification_notes}</pre></details>}
       {!r.verification_notes && r.review_status !== "reviewed" && <p className="err">{r.review_status === "pending_retrace"
         ? "Mask changed without a successful retrace. These paths belong to the previous mask."
+        : r.review_status === "flagged" ? `The agents did not accept ${flagged(r)}. Check them on the film.`
         : "No completed AI review recorded for this trace."}</p>}
       {items.length > 0 && (
         <div className="fwalk" role="group" aria-label="walk through the findings">
@@ -154,6 +155,7 @@ export default function FindingsPanel({ r, meta, items, sel, pick, setHot, final
             {root.dilaceration && <span className="warn">dilaceration {root.dilaceration.deg}°{root.dilaceration.at_mm != null ? ` at ${root.dilaceration.at_mm} mm` : ""}</span>}
           </div>
           {r.canals.filter((c) => c.root === root.root).map((c) => card(`c:${c.id}`, <>
+              {c.review?.status === "flagged" && <p className="warn">Flagged: {c.review.why || "not accepted by the agents"}</p>}
               <dl>
                 <dt>canal</dt><dd>{c.length_mm ?? `${c.length_px}px`}<u>mm</u></dd>
                 <dt>working length</dt><dd>{c.working_length_est_mm ?? "—"}<u>mm</u></dd>

@@ -21,9 +21,11 @@ Pick the smallest tool that fixes the problem; code refuses anything the image d
 ## Rules
 - Read coordinates from the grid on `look`, not from memory. Zoom with `box=[x0,y0,x1,y1]` before editing a small root.
 - A refusal says why and where (red turn points on a zigzag). Change the points or the tool. NEVER resend the same call:
-  it is refused as a repeat, and 5 refusals in a row close editing.
+  it is refused as a repeat, and 3 refusals in a row close that canal for the round.
 - After an edit, `look` again before the next one on that canal. One edit per problem.
 - Calls in one reply run in parallel: look at several roots at once (4 at most), edit different canals together, never
   send two edits to the same canal in one reply.
+- A redraw may move up to 60 px from the current line when it shows clearly more dark line, otherwise 30 px. Further away
+  is a different canal: use a new id.
 - Anything you cannot fix: leave the tracer's trace and say so in your report for the dentist.
-- Budget: 36 tool calls per run, refused edits included. Plan one look per root (together), fix, look again, then submit; the answers tell you how many are left.
+- Refused edits use up your turns too. Plan one look per root (together), fix, look again, then submit; the answers tell you how many are left.

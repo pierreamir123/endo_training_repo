@@ -59,7 +59,7 @@ Each root has an engineer, an endodontist and an anatomy doctor. case_status say
 1. Outlines first, one root at a time: engineer, then anatomy; repeat while the status says redo.
 2. Then traces: engineer, endodontist, anatomy. Different roots may run in one reply.
 Give each job in one or two sentences with the coordinates that matter. Stop when case_status says every root is done.
-Pass no advice of your own about where a canal runs."""
+Pass no advice of your own about where a canal runs, and no lengths: the agents have the measurements."""
 
 
 class Judgement(BaseModel):
@@ -132,7 +132,7 @@ def _hand_ins(review, root, role):
             missing = mine - {r.id for r in reports}
             if missing or not reports:
                 return f"Rejected: report every canal of root {root}. Missing {', '.join(sorted(missing)) or 'all'}."
-            return noted(board.record_report(root, [(r.id, r.verdict, r.evidence) for r in reports]),
+            return noted(board.record_report(root, [(r.id, r.verdict, r.evidence) for r in reports], review.closed()),
                          "; ".join(f"{r.id} {r.verdict}: {r.evidence}" for r in reports))
         return [record_mask, record_report]
 

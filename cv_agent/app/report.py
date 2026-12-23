@@ -80,7 +80,8 @@ def build_html(d):
     breaks = "".join(f"<li>{_v(b.get('kind'))}</li>" for b in r.get("fast_breaks") or [])
     prob = "".join(f"<tr><td>{escape(str(n))}</td><td>{round(100 * p)}%</td></tr>" for n, p in ((r.get("canal_count_probability") or {}).get("distribution") or {}).items())
     cid = os.path.basename(os.path.abspath(d))
-    status = {"reviewed": "AI review submitted", "pending_retrace": "Mask changed. Traces are from the previous mask."}.get(
+    status = {"reviewed": "AI review submitted", "flagged": "AI review finished with flagged canals: check them",
+              "pending_retrace": "Mask changed. Traces are from the previous mask."}.get(
         r.get("review_status"), "No completed AI review recorded")
     return f"""<!doctype html><meta charset="utf-8"><title>Canal report {escape(cid)}</title><style>
 @page {{ size: A4; margin: 14mm; }}

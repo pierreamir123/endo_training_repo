@@ -167,13 +167,15 @@ def _finish(d, review, stopped):
     """measure and export whatever there is, also after a stop or a failure"""
     status = {} if stopped else review.board.status()
     blocker = review.board.done_blocker()
-    rows = measure.tooth(review)
-    for canal, row in zip(review.result["canals"], rows):  # a redrawn canal gets its numbers back
-        for key in ("length_px", "length_mm", "working_length_est_mm", "schneider_deg"):
-            canal[key] = row[key]
+    rows = measure.sync(review)
     export.write(review, status)
+    for canal in review.result["canals"]:
+        state, why = status.get(canal["id"], ("unreviewed", ""))
+        canal["review"] = {"status": state, "why": why}
     review.result["review_status"] = ("pending_retrace" if review.pending_mask else
-                                      "reviewed" if not stopped and not blocker and review.result["canals"] else "unreviewed")
+                                      "unreviewed" if stopped or blocker or not review.result["canals"] else
+                                      "reviewed" if all(c["review"]["status"] == "reviewed" for c in review.result["canals"]) else
+                                      "flagged")
     review._save()
     _report(d, review, rows, status, blocker, stopped)
 
@@ -309,7 +311,10 @@ def run_case(d, stop=None, ask_outline=None):
         _finish(d, review, bool(stop and stop()))
         blocker = review.board.done_blocker()
         yield {"type": "step", "kind": "output", "title": "Review finished", "lang": "",
-               "body": "Every root passed review." if not blocker else "Unfinished: " + blocker + "."}
+               "body": "Unfinished: " + blocker + "." if blocker else
+                       "Flagged for the dentist: " + "; ".join(f"{c['id']} {c['review']['why']}".strip() for c in review.result["canals"]
+                                                               if c["review"]["status"] != "reviewed") + "."
+                       if review.result["review_status"] == "flagged" else "Every root passed review."}
         if not blocker:
             yield {"type": "todos", "todos": [{"content": c, "status": "completed"} for c in PLAN]}
         try:

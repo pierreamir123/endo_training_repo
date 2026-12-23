@@ -51,7 +51,7 @@ def two_roots():
             "roots": [{"root": n, "name": f"root {n}", "canals": [f"C{n}"]} for n in (1, 2)]}
 
 
-def scripted(redo_once=True):
+def scripted(redo_once=True, flag=False):
     """each agent does its hand-in; the orchestrator follows case_status"""
     done = []
     plan = [("engineer-root-1", "mask"), ("anatomy-root-1", "mask_ok"), ("engineer-root-2", "mask"),
@@ -87,13 +87,13 @@ def scripted(redo_once=True):
                    "report": lambda: call("record_report", {"reports": [{"id": cid, "verdict": "kept", "evidence": "dark line"}]}),
                    "redo": lambda: call("record_review", {"judgements": judge("redo")}),
                    "review": lambda: call("record_review", {"judgements": judge("accept")}),
-                   "anatomy": lambda: call("record_anatomy", {"judgements": judge("accept")})}[job]()
+                   "anatomy": lambda: call("record_anatomy", {"judgements": judge("redo" if flag else "accept")})}[job]()
         return ChatResult(generations=[ChatGeneration(message=msg)])
     return generate
 
 
 class RunTest(unittest.TestCase):
-    def run_case(self, stop=None):
+    def run_case(self, stop=None, flag=False):
         d = Path(reviewer((1, 2)).d)
         for name in ("result.json", "overlay.png"):
             (d / name).unlink()
@@ -102,7 +102,7 @@ class RunTest(unittest.TestCase):
         model = ToolArgsChat(model="offline", api_key="offline", base_url="http://127.0.0.1:1", max_retries=0)
         with patch.object(agent, "classify", return_value=(None, "offline")), patch.object(agent, "DockerSandbox", FakeSandbox), \
                 patch.object(agent, "claude_model", return_value=None), patch.object(agent, "nvidia_model", return_value=None), \
-                patch.object(agent, "openrouter_model", return_value=model), patch.object(ToolArgsChat, "_generate", scripted()):
+                patch.object(agent, "openrouter_model", return_value=model), patch.object(ToolArgsChat, "_generate", scripted(flag=flag)):
             events = list(agent.run_case(str(d), stop=stop))
         return d, events
 
@@ -115,6 +115,13 @@ class RunTest(unittest.TestCase):
         self.assertEqual({t["status"] for t in json.loads((d / "export" / "traces.json").read_text())}, {"reviewed"})
         self.assertIn("C1", (d / "decision.md").read_text(encoding="utf-8"))
         self.assertTrue([e for e in events if e.get("agent") == "endodontist-root-1"])
+
+    def test_flagged_canals_are_not_called_reviewed(self):
+        with patch("tracing.states.MAX_ROUNDS", 1):
+            d, _ = self.run_case(flag=True)
+        result = json.loads((d / "result.json").read_text())
+        self.assertEqual(result["review_status"], "flagged")
+        self.assertEqual({c["review"]["status"] for c in result["canals"]}, {"flagged"})
 
     def test_stop_still_exports(self):
         d, _ = self.run_case(stop=lambda: True)

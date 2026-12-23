@@ -17,6 +17,7 @@ export type Canal = {
   length_px: number; length_mm: number | null; working_length_est_mm: number | null;
   schneider_deg: number; centreline: [number, number][];
   prob_trace?: ProbTrace; probability?: number;
+  review?: { status: "reviewed" | "flagged" | "unreviewed"; why: string };
   paired?: {
     edges: [number, number][][]; width_px: number; share: number;
     verdict?: "two" | "one" | "unsure"; reason?: string; proposed?: [number, number][][];  // set by the agent
@@ -42,7 +43,7 @@ export type Result = {
     form: string; curvature: string; max_schneider_deg: number; shape: string; taper_ratio: number | null;
     dilaceration: { deg: number; at_mm: number | null } | null;
   }[];
-  review_status?: "reviewed" | "unreviewed" | "pending_retrace";
+  review_status?: "reviewed" | "flagged" | "unreviewed" | "pending_retrace";
   ai_mask?: boolean;
   projection: string; mm_per_px: number | null; tooth_length_mm: number | null; tooth_length_px: number;
   axis: { crown_xy: [number, number]; apex_xy: [number, number] };
@@ -214,3 +215,6 @@ async function consume(r: Response, onEvent: (event: Recorded) => void) {
 export const snapTrace = (id: string, points: Pt[]) =>
   fetch(`/api/cases/${id}/trace/snap`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ points }) })
     .then(json<{ path: Pt[] }>).then((r) => r.path);
+
+/** canals the agents did not accept, "C1, C2" */
+export const flagged = (r: Result) => r.canals.filter((c) => c.review?.status !== "reviewed").map((c) => c.id).join(", ");

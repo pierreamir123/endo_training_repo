@@ -12,6 +12,7 @@ class Board:
         self.rounds = {(r, phase): 0 for r in self.roots for phase in ("mask", "trace")}
         self.canals = {}  # canal id -> {root, status, why}
         self.redo = {r: set() for r in self.roots}
+        self.stuck = set()  # canals whose redo was refused until editing closed: flagged, never sent back again
         self.notes = {r: "" for r in self.roots}  # last mask problem
 
     def _turn(self, root, want, who):
@@ -38,13 +39,19 @@ class Board:
         self.state[root] = "mask" if redo else "engineer"
         return f"Root {root}: {'redo the outline' if redo else 'outline done, trace now'}."
 
-    def record_report(self, root, reports):
-        """reports [(canal id, verdict, evidence)]"""
+    def record_report(self, root, reports, closed=()):
+        """reports [(canal id, verdict, evidence)]; closed = canals no edit could change in this round"""
         bad = self._turn(root, "engineer", "record_report")
         if bad:
             return bad
         for cid, _, evidence in reports:
             self.canals.setdefault(cid, {"root": root, "status": "unreviewed", "why": evidence})
+        if self.rounds[root, "trace"]:
+            self.stuck |= self.redo[root] & set(closed)
+            if self.redo[root] and self.redo[root] <= self.stuck:  # nothing changed, so there is nothing new to critique
+                self.redo[root] = set()
+                self.state[root] = "anatomy"
+                return "Report handed in. No redo was possible, so the canals stay flagged for the dentist."
         self.state[root] = "endo"
         return "Report handed in."
 
@@ -57,6 +64,7 @@ class Board:
                 c.update(status="flagged", why=problem)
             elif passed == "done" and c["status"] != "flagged":
                 c.update(status="reviewed", why="")
+        redo = {cid: problem for cid, problem in redo.items() if cid not in self.stuck}
         if redo:
             self.rounds[root, "trace"] += 1
         again = redo and self.rounds[root, "trace"] < MAX_ROUNDS
@@ -76,7 +84,7 @@ class Board:
         if bad:
             return bad
         for cid, action, _ in judgements:  # an anatomy accept clears an earlier redo that was since redrawn
-            if action == "accept" and self.canals.get(cid, {}).get("status") == "flagged" \
+            if action == "accept" and cid not in self.stuck and self.canals.get(cid, {}).get("status") == "flagged" \
                     and self.rounds[root, "trace"] < MAX_ROUNDS:
                 self.canals[cid]["status"] = "unreviewed"
         return self._judge(root, judgements, "done")
@@ -95,7 +103,7 @@ class Board:
         if root in self.state:
             if self.state[root] != "engineer":
                 return f"Rejected: root {root} is at '{self.state[root]}', not with the engineer."
-            if self.rounds[root, "trace"] and cid not in self.redo[root]:
+            if self.rounds[root, "trace"] and cid in self.canals and cid not in self.redo[root]:  # a new canal may be added
                 return f"Rejected: only {', '.join(sorted(self.redo[root]))} may be redrawn in this round."
         return None
 

@@ -9,6 +9,11 @@ from team import roles  # noqa: E402
 
 
 class RolesTest(unittest.TestCase):
+    def test_skill_text_is_in_the_prompt(self):
+        block = roles.skill_block("endodontist")
+        self.assertIn("Line stops, fades or changes density", block)
+        self.assertNotIn("description:", block)
+
     def test_every_listed_skill_exists(self):
         for role in roles.ROLE_SKILLS:
             for name in roles.ROLE_SKILLS[role]:
