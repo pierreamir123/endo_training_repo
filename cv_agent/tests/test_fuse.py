@@ -62,6 +62,13 @@ class FuseTest(unittest.TestCase):
         self.assertEqual(mask[70, 70], 1)
         self.assertEqual(mask[10, 510], 5)
 
+    def test_stray_blob_of_an_instance_dropped(self):
+        m = self.prnet()
+        m[360:380, 400:440] = 2
+        loose = box(50, 50, 150, 350) | box(400, 360, 440, 380)
+        mask, teeth, _ = fuse(m, [(loose, 0.9)], split)
+        self.assertEqual((teeth[370, 420], mask[370, 420]), (0, 2))
+
     def test_no_instances_is_prnet(self):
         m = self.prnet()
         mask, teeth, info = fuse(m, [], split)

@@ -14,20 +14,20 @@
 <path d="M306 146l46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
 <path d="M636 146l46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
 <rect x="690" y="264" width="270" height="88" rx="14" fill="#e0f6ef" stroke="#116859" stroke-width="2"/>
-<text x="825" y="298" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">04   Verify outline</text>
-<text x="825" y="326" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Stage edits and retrace</text>
+<text x="825" y="298" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">04   Settle outlines</text>
+<text x="825" y="326" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Engineer and anatomy per root</text>
 <rect x="360" y="264" width="270" height="88" rx="14" fill="#e0f6ef" stroke="#116859" stroke-width="2"/>
-<text x="495" y="298" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">05   Review roots</text>
-<text x="495" y="326" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Up to two parallel jobs</text>
+<text x="495" y="298" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">05   Trace roots</text>
+<text x="495" y="326" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Engineer, endodontist, anatomy</text>
 <rect x="30" y="264" width="270" height="88" rx="14" fill="#e0f6ef" stroke="#116859" stroke-width="2"/>
-<text x="165" y="298" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">06   Check coverage</text>
-<text x="165" y="326" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Canal findings and pairs</text>
+<text x="165" y="298" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">06   Measure</text>
+<text x="165" y="326" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Code computes the numbers</text>
 <path d="M825 196l0 61" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
 <path d="M684 308l-46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
 <path d="M354 308l-46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
 <rect x="30" y="440" width="270" height="88" rx="14" fill="#e0f6ef" stroke="#116859" stroke-width="2"/>
-<text x="165" y="474" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">07   Validate plan</text>
-<text x="165" y="502" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Allow one correction</text>
+<text x="165" y="474" font-size="19" fill="#116859" text-anchor="middle" font-weight="600">07   Export</text>
+<text x="165" y="502" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Masks, traces and tables</text>
 <rect x="360" y="440" width="270" height="88" rx="14" fill="#edf4ff" stroke="#245690" stroke-width="2"/>
 <text x="495" y="474" font-size="19" fill="#245690" text-anchor="middle" font-weight="600">08   Dentist review</text>
 <text x="495" y="502" font-size="15" fill="#33475b" text-anchor="middle" font-weight="400">Replay, inspect and correct</text>
@@ -41,6 +41,6 @@
 <text x="825" y="398" font-size="15" fill="#116859" text-anchor="middle" font-weight="600">Continue outline review</text>
 <path d="M825 414l0 19" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
 <path d="M684 484l-46 0" stroke="#18364a" stroke-width="2" marker-end="url(#tip)"/>
-<text x="237.5" y="393" font-size="15" fill="#116859" text-anchor="middle" font-weight="400">Checks pass</text>
-<text x="495" y="581" font-size="16" fill="#33475b" text-anchor="middle" font-weight="400">Quick mode ends after tracing. Missing findings or a failed plan check also require manual review.</text>
+<text x="237.5" y="393" font-size="15" fill="#116859" text-anchor="middle" font-weight="400">Roots pass</text>
+<text x="495" y="581" font-size="16" fill="#33475b" text-anchor="middle" font-weight="400">Quick mode ends after tracing. A root that fails review is flagged for manual review.</text>
 </svg>

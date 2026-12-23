@@ -98,6 +98,23 @@ Premolar + molar canal analysis: deepagents agent that writes/runs CV code in a 
 UI: `cv_agent\run.ps1` (`-Build` rebuilds the web UI; also `test.ps1`, `try_nvidia.ps1`, `make app`) or `python cv_agent/server.py` → http://127.0.0.1:7861 (FastAPI serving the built React app; rebuild the
 frontend with `npm run build` in `cv_agent/web` after UI changes). Check: `python cv_agent/tests/test_agent.py` (no LLM).
 
+Code lives in packages: `app/` (sessions, report, feedback), `team/` (agent, team, roles, workspace, model, sandbox),
+`tracing/` (review, states), `masks/` (segment, refine, denpar, fuse, sam ...), `metrics/` (measure, export, plan);
+`server.py` and `paths.py` stay at the top. Self-checks run as modules from `cv_agent/` (`python -m tracing.review`).
+Build plan: `plan/`.
+
+- **Masks**: `masks/fuse.py` = tooth outlines from DenPAR (`masks/denpar.py`, `models/denpar/tooth_seg.onnx`, AGPL-3.0,
+  local research only), pulp and every other class from PRNet; `TOOTH_MODEL=prnet` switches back. PRAD test tooth Dice
+  0.907 PRNet vs 0.856 fused, pulp 0.655 both (`experiments/denpar_test/fused.py`).
+- **Agent team** (`team/team.py`): orchestrator + engineer / endodontist / anatomy doctor per root. Order, rounds (3),
+  root binding and mask gates are code (`tracing/states.py`, `tracing/review.py`); only engineers edit; role skills are
+  listed in each prompt (`team/roles.py`). There is no operation plan any more: the deliverable is masks, traces and
+  measurements.
+- **Numbers and exports**: `metrics/measure.py` computes every number; `metrics/export.py` writes `export/` for every run
+  (also stopped); `decision.md` is code-written; `GET /api/cases/{id}/export.zip`.
+- **Case workspace** (`team/workspace.py`): `/notes/` = `cases/<id>/agent/` kept across runs, `/history/` read-only
+  without `doctor*` files.
+
 - `server.py` — upload (DICOM/JPG/PNG → anonymous Secondary-Capture DICOM + segmentation + tooth instances,
   `teeth.npy`), `select` ({teeth: [ids]} → union saved as `tooth.npy`), `run` (SSE stream of structured agent
   events: todos / step / attempt / images / final), `maps/{file}` (image tabs), `feedback`.
@@ -111,17 +128,17 @@ frontend with `npm run build` in `cv_agent/web` after UI changes). Check: `pytho
   `agent.activity`); raw steps and tool names live under "Code and logs". A reload reconnects through the run journal. See cv_agent/docs/ARCHITECTURE.md for the case and run lifecycle.
   Needs the `events` npm package: vtk.js → xmlbuilder2 extends Node's EventEmitter (blank page without it).
 
-- `segment.py` — PRNet inference at original size. `runs/best.pt` is the **10-class** AHE checkpoint, so it
+- `masks/segment.py` — PRNet inference at original size. `runs/best.pt` is the **10-class** AHE checkpoint, so it
   sets `PRAD_KEEP_CLASSES=1..9` (class ids = dataset ids). MONAI `PILReader` arrays are **(W, H)** — the
   un-letterbox transposes back; forgetting this silently misaligns masks (Dice 0.9 → 0.4). `random.seed(0)` runs
   before every inference: PRNet's `channel_shuffle` is random in eval, so without it the same X-ray gave a
-  different mask each time (`python cv_agent/segment.py` asserts two runs are identical).
-- `refine.py` — GMM refinement beside PRNet (uses `segment_probs` softmax): global per-class Gaussians on
+  different mask each time (`python -m masks.segment` asserts two runs are identical).
+- `masks/refine.py` — GMM refinement beside PRNet (uses `segment_probs` softmax): global per-class Gaussians on
   [intensity, local detail] re-decide only uncertain pixels (max prob < 0.6; metal classes protected), then a
-  per-tooth pulp-vs-dentin GMM (< 0.8). `python cv_agent/refine.py 30` = Dice vs PRAD labels: pulp 0.703 → 0.709,
+  per-tooth pulp-vs-dentin GMM (< 0.8). `python -m masks.refine 30` = Dice vs PRAD labels: pulp 0.703 → 0.709,
   others ≥ model (19/28 images better, 9 worse — small). k-means pulp growth was tried and removed (lowered
   pulp Dice). Upload saves `mask.npy` (refined, used for analysis), `mask_model.npy`, `mask{,_model,_changes}.png`.
-- `sandbox.py` — `DockerSandbox(BaseSandbox)`: one container per case (`--network none`, read-only, tmpfs
+- `team/sandbox.py` — `DockerSandbox(BaseSandbox)`: one container per case (`--network none`, read-only, tmpfs
   `/case`, skills mounted ro at `/skills`). Image `endo-cv-sandbox:3` (numpy/scipy/skimage/cv2 + SimpleITK, skan, scikit-learn) from `Dockerfile.sandbox`, built on
   first use. Needs Docker Desktop running.
 - `skills/canal-trace/` — seed skill (`trace.py` + `SKILL.md`): cross-section tracing, per-root Vertucci,
@@ -145,44 +162,21 @@ frontend with `npm run build` in `cv_agent/web` after UI changes). Check: `pytho
 - `skills/periapical-reading/` — radiology knowledge for the reviewer (reading order, hidden-canal signs, look-alikes), details in
   `references/`, every number cited in `references/sources.md`. Not clinically validated. Reviewer tool calls in one model reply run in
   parallel threads: tools that change state hold one lock in `Reviewer.tools()`, `look` / `evidence` don't.
-- `llm.py` — reviewer model, chosen by `REVIEW_MODEL` (see the next entries) or `MODAL_API_URL`; none set = error. The agent SEES PNGs: deepagents `read_file`
+- `team/llm.py` — reviewer model, chosen by `REVIEW_MODEL` (see the next entries) or `MODAL_API_URL`; none set = error. The agent SEES PNGs: deepagents `read_file`
   sends them as images; prompts tell lead + validator to look at `overlay.png` / `layers/probability.png`. Qwen / `modal_llm.py` (self-hosted vLLM) was removed.
-- `sam.py` — SAM 2.1 small (`transformers`, general weights, not dental-tuned) for the Doctor tab's **Smart region (AI)**: include/exclude clicks → `POST /api/cases/{id}/mask/sam` returns a preview polygon (largest piece, holes dropped); Apply goes through the normal `paint_mask`, so it is the dentist's label only after Apply. Image embedding cached per image; `python cv_agent/sam.py` = self-check (~0.5 GB VRAM, ~13 ms/click).
-- `feedback.py` — approve → adapted script becomes `skills/canal-trace-<case>/`; correct → lesson line in
+- `masks/sam.py` — SAM 2.1 small (`transformers`, general weights, not dental-tuned) for the Doctor tab's **Smart region (AI)**: include/exclude clicks → `POST /api/cases/{id}/mask/sam` returns a preview polygon (largest piece, holes dropped); Apply goes through the normal `paint_mask`, so it is the dentist's label only after Apply. Image embedding cached per image; `python -m masks.sam` = self-check (~0.5 GB VRAM, ~13 ms/click).
+- `app/feedback.py` — approve → adapted script becomes `skills/canal-trace-<case>/`; correct → lesson line in
   `memory/AGENTS.md`; both save `training_data/<case>/` (image, `pseudo_mask.png`, tooth, meta). The mask is a
   **prediction, not a label** (approve/correct don't validate pixels): only the dentist's `doctor.json` traces are
   ground truth, so never train PRNet on `pseudo_mask.png`. `cases/` and `training_data/` hold patient data (git-ignored).
-  The agent's `/skills/` and `/memories/` routes are read-only (`ReadOnlyBackend` in `agent.py`); only `feedback.py`
+  The agent's `/skills/` and `/memories/` routes are read-only (`ReadOnlyBackend` in `team/agent.py`); only `app/feedback.py`
   writes them. DICOM upload applies the modality + VOI LUT and a 0.5–99.5 percentile clip before the 8-bit scaling.
-- **cv-engineer subagent** (`agent.py` `CV_ENGINEER` + `skills/cv-engineer/SKILL.md`): `TimedReview` dispatches up to two jobs (roots split between them) via `task` before the lead's first turn; each checks / redraws its roots' canals and reports numbers (`valid_report` gates what counts). Tools: `CV_TOOLS` (look/evidence/lab_candidates + canal edit tools + note) — no mask tools, no `submit_decision`, no two-canal verdicts. The jobs run in parallel. `run_case` streams with `subgraphs=True`, so the subagent's steps reach the UI live, tagged `agent` (bubble says "CV engineer"). There is NO reliable automatic apex finder: a ligament-line detector I built was no better than taking the canal end as the tip on 40 PRAD test images (canal ended 40/80/120 px short), so it was removed; the subagent finds the apex by looking.
-- **Phase 0 (segmentation first)**: `Reviewer.mask_open` is True at the start of a run; `mask_review.run` (host side, planner model) fixes the outline at the apexes with `extend_root(canal_id, to_x, to_y)` (code builds a root-width tapered capsule from the canal end to the apex point, refused when the line is as dark as bone, then `retrace`) or accepts it with `mask_ok(reason)`. If it stays open the run stops and the dentist checks the outline in the Doctor tab. The agents never get the mask tools (`HOST_TOOLS` in `agent.py`).
-- `plan.py` — code-computed "Measured facts for the plan" (existing root filling / crown / filling / periapical radiolucency from the PRNet mask, orifice positions and distances, per-canal length, working length (estimated, margin included), curvature class, typical start file), sent to the agent in the first message and written into `decision.md`. The agent is an **endodontist preparing the operation**: it traces the canals; then the host (`run_budget.write_plan`, fresh compact context) asks the planner model for the decision and passes it to `submit_decision`, which must hold a part headed "Operation plan" (access, working length, shaping, irrigation, obturation, risks, exam questions), else it is refused. It is also refused while a canal still has a code-computed `check` note (low dark-line support, or outline continuing > 45 px past its end) and is not named in the decision: fix it or justify it. `decision.md` is shown in the Findings tab and the PDF.
-- `agent.py` + `review.py` — one endodontist lead agent (the code still calls it the reviewer) + the cv-engineer subagent: standard all-methods run first (attempt 1, saved as
-  `result_standard.json`), then the model edits it with `look` / `set_trace` (waypoints snapped to the darkest
-  path) / `accept_candidate` (numbered rejected paths) / `delete_trace` / `check_two_canals` / `judge_two_canals` / `note`; the host writes the decision. **The agent's result is final**, labelled not validated; mask edits go to `mask_ai.npy`
-  (originals untouched). Loop guard (`Reviewer.guarded`): a refused call resent is refused as a repeat, and 3 refusals in
-  a row close editing ("finish with your report"; agent-facing messages never name host-only tools) — a weak model once resent the same refused `set_trace` ~80 times. The
-  Gemini claim reaches the reviewer as code-computed disagreements (`classify.compare` vs tracer + mask), not free text. Small-fix tools `move_point` / `extend_trace` / `trim_trace` re-snap only the stretch they touch; the snap cost also uses the tracer's canal probability.
-  `/skills/trace-edit/SKILL.md` (loaded with `create_deep_agent(skills=["/skills/"])`) tells the model which tool fits which problem.
-  Every edit call leaves one event (`Reviewer.events`, tool/status/before/after/tried path/kink points); `run_case` streams it as SSE `edit`
-  and the model's tool args as `proposal`, so the UI draws a dashed ghost, then a green (done) or red (refused, sharp turns circled) flash,
-  plus an edit list whose rows jump to the attempt. Doctor tab "Adjust traces": drag a handle, `POST /api/cases/{id}/trace/snap`
-  (same `Reviewer.snap`, live-wire) previews the stretch, release saves it as the dentist's trace; undo/redo = zustand + zundo (`web/src/store.ts`).
-  Budget: 300 seconds from run request, including a 120-second final planning slot and 15 seconds for saving.
-  Exploration shares 17 model turns, 24 metered reviewer calls and 5 code executions across roles. See cv_agent/run_budget.py.
-  A refusal for waypoints outside the tooth names the waypoint and the nearest tooth pixel.
-  Filters: `skills/trace-lab/lab.py` (skimage / OpenCV / SimpleITK filters, stack = mean | min | k-means | GMM, candidate lines;
-  `python cv_agent/skills/trace-lab/lab.py` = self-check) is used by the `filter_stack` tool on the host AND imported by the agent's own
-  sandbox code; `lab_candidates` loads what that code saved (`/case/lab.json`). Both stream a `stack` event (overlay + sheet) to the UI.
-  Code limits what it may do (edge/zigzag/duplicate/unsupported
-  traces, deleting any tracer canal that is not a copy or on the root edge, mask changes >10%) because the model's coordinates are poor. `python cv_agent/review.py` = self-check, no model. `decision.md` starts with the result and
-  every edit, written by code.
-- `llm.py` `openrouter_model()` — `REVIEW_MODEL=<id with a slash>` (e.g. `nvidia/nemotron-3.5-super-vl:free`) + `OPENROUTER_API_KEY` makes an OpenRouter
+- `team/llm.py` `openrouter_model()` — `REVIEW_MODEL=<id with a slash>` (e.g. `nvidia/nemotron-3.5-super-vl:free`) + `OPENROUTER_API_KEY` makes an OpenRouter
   model the main reviewer for EVERY case, patient uploads included (the dentist's explicit choice; free third-party providers may keep inputs,
   not cleared for clinical use). `Modal Model API` (`MODAL_API_*`) is the other hosted option.
-- `llm.py` `claude_model()` — `REVIEW_MODEL=claude-opus-5-5` + `ANTHROPIC_API_KEY` in `.env` switches the reviewer
+- `team/llm.py` `claude_model()` — `REVIEW_MODEL=claude-opus-5-5` + `ANTHROPIC_API_KEY` in `.env` switches the reviewer
   to Claude (sends X-ray crops to Anthropic; the middleware for weaker models is skipped).
-- `classify.py` — stage 1: Gemini (`gemini-3.8-flash`, `GEMINI_API_KEY`) classifies the selected tooth; the reviewer evaluates the claim. A crop (≤768 px) of the
+- `team/classify.py` — stage 1: Gemini (`gemini-3.8-flash`, `GEMINI_API_KEY`) classifies the selected tooth; the reviewer evaluates the claim. A crop (≤768 px) of the
   selected tooth is sent only for an exact copy of a `dataset/image` file (flag file `public`) or when the dentist ticks the
   per-case consent box (`gemini_consent` in the run request → `roi.json`; off by default, reset on each upload): Google free
   tier may use inputs and its terms forbid clinical use. Thinking is off (`thinkingBudget: 0`: ~13 s instead of up to 56 s);
@@ -191,12 +185,12 @@ frontend with `npm run build` in `cv_agent/web` after UI changes). Check: `pytho
   "Correct the segmentation": the dentist picks a class, clicks a polygon, Apply → `POST /api/cases/{id}/mask`
   (`mask_auto.npy` keeps the untouched model + GMM mask; `mask_edits.json` is replayed onto it, so undo/reset are free;
   teeth are re-split, so the tooth must be selected again). Saving writes `doctor_mask.png` (PRAD palette) to `training_data/` —
-  `mask_changes.png` is rebuilt after each edit (GMM + dentist changes vs the raw model); unlike `pseudo_mask.png`, that one IS a label (the model misses root tips: see `refine.py` docstring). `GET /api/status` = Docker / reviewer model / Gemini.
+  `mask_changes.png` is rebuilt after each edit (GMM + dentist changes vs the raw model); unlike `pseudo_mask.png`, that one IS a label (the model misses root tips: see `masks/refine.py` docstring). `GET /api/status` = Docker / reviewer model / Gemini.
 - `scripts/try_nvidia.py` — reviewer on NVIDIA free `nemotron-3.5-super-vl` for PUBLIC dataset stems only (`NVIDIA_API_KEY`);
   NVIDIA trial terms forbid health/personal data, so the app never routes patient uploads there.
-- `agent_tools.py` — lead-agent extras: no computer-use / marking tool (removed at the user's request: it looped and placed points badly).
+- `team/agent_tools.py` — lead-agent extras: no computer-use / marking tool (removed at the user's request: it looped and placed points badly).
   `scripts/eval_gemini.py` scores Gemini Decision 1 on public images only. `limit_images` (server takes ≤6), `retry_loops` (cut-off repetition / malformed tool call → ask again).
-  `TodoListMiddleware` must be added explicitly (deepagents 0.7.44 has no `write_todos`). `llm.py` caps replies
+  `TodoListMiddleware` must be added explicitly (deepagents 0.7.44 has no `write_todos`). `team/llm.py` caps replies
   (`max_tokens`); `sandbox.read` must not truncate (it broke image `read_file`).
 - Deps pinned in `cv_agent/requirements.txt` (Python) and `cv_agent/web/package.json` (exact versions).
 

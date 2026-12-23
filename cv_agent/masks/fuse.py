@@ -8,6 +8,11 @@ CORE_MIN = 200           # px of pulp / filling that make a piece DenPAR missed 
 MIN_AREA = 0.01          # share of the image, as tooth_instances
 
 
+def _largest(m):
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8))
+    return m if n <= 2 else lab == 1 + int(stats[1:, cv2.CC_STAT_AREA].argmax())
+
+
 def fuse(prnet, instances, split):
     """prnet: class mask; instances: [(bool mask, score)]; split: trace.tooth_instances.
     -> (mask, teeth int32 one id per tooth, {id: {source, agreement, check}})"""
@@ -15,7 +20,7 @@ def fuse(prnet, instances, split):
     big = MIN_AREA * prnet.size
     teeth = np.zeros(prnet.shape, np.int32)
     for k, (m, _) in enumerate(sorted(instances, key=lambda i: i[1]), 1):  # higher score painted last
-        teeth[m] = k
+        teeth[_largest(m)] = k  # DenPAR masks carry loose specks; a tooth is one piece
     ids = [k for k in np.unique(teeth) if k and (teeth == k).sum() >= big]
     teeth[~np.isin(teeth, ids)] = 0
     source = {}
