@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { byAgent, type Frame } from "./frames";
 import type { Meta, Result, Step, Todo } from "./api";
 import { plotOf } from "./plot";
+import { sourceOf } from "./lines";
 
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 const WORDS = { working: "Working", done: "Done", accepted: "Accepted", refused: "Refused", stopped: "Stopped" };
@@ -28,7 +29,7 @@ export function Thumb({ box, meta, result, tried }: { box: number[] | null; meta
     <svg className="thumb" viewBox={`${(x0 + x1 - s) / 2} ${(y0 + y1 - s) / 2} ${s} ${s}`} aria-hidden="true">
       <image href={`/api/cases/${meta.id}/image.png`} width={meta.width} height={meta.height} />
       {result?.mask_view && <image href={result.mask_view.diff} width={meta.width} height={meta.height} />}
-      {result?.canals.map((c) => <polyline key={c.id} points={c.centreline.map((p) => p.join(",")).join(" ")} />)}
+      {result?.canals.map((c) => <polyline key={c.id} className={sourceOf(c)} points={c.centreline.map((p) => p.join(",")).join(" ")} />)}
       {tried && <polyline className="tried" points={tried.map((p) => p.join(",")).join(" ")} />}
     </svg>
   );

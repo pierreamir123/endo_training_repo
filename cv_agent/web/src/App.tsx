@@ -9,6 +9,7 @@ import { answerOutline, flagged, type OutlineMark, listCases, reopen, replay as 
 import { history, useRec } from "./store";
 import { closeDraft, forget, isDirty, keep, recall, saveRecord } from "./record";
 import { clearRun, patchRun, receiveRun, useRun, type Phase } from "./state/run";
+import { lines as buildLines, type Source } from "./lines";
 import ToothChart from "./ToothChart";
 import ToolGroup from "./ToolGroup";
 import { ANNOTATION_TOOLS } from "./annotationTools";
@@ -20,6 +21,8 @@ import ModeChooser from "./workspace/ModeChooser";
 import { DoctorPanel, type MaskTool } from "./workspace/DoctorPanel";
 import FindingsPanel from "./workspace/FindingsPanel";
 import { METHOD_NAMES } from "./methodNames";
+
+const SOURCES: [Source, string][] = [["tracer", "Tracer"], ["agent", "Agent"], ["dentist", "Dentist"], ["refused", "Refused"]];
 
 /** Docker and the model servers, refreshed every 30 s */
 function ServerStatus() {
@@ -108,7 +111,9 @@ export default function App() {
   const [showSeg, setShowSeg] = useState(true);
   const [multi, setMulti] = useState(false); // plain click adds/removes masks
   const [segFile, setSegFile] = useState("auto");
-  const [showCanals, setShowCanals] = useState(true);
+  const [show, setShow] = useState<Record<Source, boolean>>({ tracer: true, agent: true, dentist: true, refused: false }); // whose lines are drawn
+  const showCanals = show.tracer || show.agent;
+  const setShowCanals = (on: boolean) => setShow((s) => ({ ...s, tracer: on, agent: on }));
   const [focusAnnotationUID, setFocusAnnotationUID] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const maskPopoverRef = useRef<HTMLDetailsElement>(null);
@@ -157,13 +162,19 @@ export default function App() {
   const result = at != null ? attempts[at] ?? null : final?.result ?? attempts.at(-1) ?? null;
   const shownAttempt = (at ?? attempts.length - 1) + 1; // 1-based, matches the "images" events
   const focused = cur?.focus && cur.box && (phase === "running" || sel != null) ? { box: cur.box, label: cur.title } : null;
+  const lines = useMemo(() => {
+    const history = attempts.slice(0, at != null ? at + 1 : undefined);
+    return buildLines(history, at == null ? result : null, rec, aiEdits);
+  }, [attempts, at, result, rec.traces, aiEdits]);
   const found = useMemo(() => (result ? buildFindings(result, (meta?.width ?? 1000) / 25) : []), [result, meta?.width]);
   const [fid, setFid] = useState<string | null>(null);                 // finding picked in the Findings tab
   const onFindings = tab === "findings" && !!result;
   const fsel = onFindings ? found.find((x) => x.id === fid) ?? null : null;
   useEffect(() => { setFid(null); }, [result]);
   function pickFinding(id: string | null) {
-    setFid(id); setView("xray"); setShowCanals(true);
+    setFid(id); setView("xray");
+    const source = lines.find((l) => l.canal && id?.endsWith(`:${l.canal.id}`))?.source ?? "tracer";
+    if (id) setShow((s) => ({ ...s, [source]: true }));
     setCam({ box: found.find((x) => x.id === id)?.box ?? null, key: Date.now() });
   }
   const corrected = result?.mask_view;
@@ -471,7 +482,7 @@ export default function App() {
                 setAnnotationTool(name);
                 if (name) { setView("xray"); setAdjust(false); }
               }} />}
-              <Viewer meta={meta} selected={picked} outlines={contours?.outlines ?? outlines} pulp={contours?.pulp ?? pulp} result={showCanals ? result : null} showSeg={showSeg} maskOpacity={maskOpacity} segFile={segUrl} showCanals={showCanals}
+              <Viewer meta={meta} selected={picked} outlines={contours?.outlines ?? outlines} pulp={contours?.pulp ?? pulp} lines={lines.filter((l) => show[l.source])} result={show.tracer ? result : null} showSeg={showSeg} maskOpacity={maskOpacity} segFile={segUrl} showCanals={showCanals}
                 annotationTool={!question && !drawing && !region && !adjust ? annotationTool : ""}
                 savedAnnotations={rec.annotations ?? []} focusAnnotationUID={focusAnnotationUID}
                 onAnnotations={(annotations) => {
@@ -494,7 +505,7 @@ export default function App() {
                   const previous = r.traces.find((t) => t.label === id);
                   setRec({ ...r, traces: [...r.traces.filter((t) => t.label !== id), { ...previous, points: pts, label: id }] });
                 }}
-                doctor={rec.traces.map((t) => t.points)} pins={question ? pins : undefined}
+                pins={question ? pins : undefined}
                 draft={question ? [] : draft} drawing={!!question || drawing || region} closed={region}
                 onPoint={(p) => {
                   if (!question && region && smart && meta) {
@@ -525,7 +536,7 @@ export default function App() {
                       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
                     </button>
                   </div>
-                  <div className="findings-popup-body"><FindingsPanel r={result} meta={meta} items={found} sel={fid} pick={pickFinding} setHot={setHot} final={final} /></div>
+                  <div className="findings-popup-body"><FindingsPanel lines={lines} traces={rec.traces} r={result} meta={meta} items={found} sel={fid} pick={pickFinding} setHot={setHot} final={final} /></div>
                 </section>
               </div>}
             </div>
@@ -563,7 +574,11 @@ export default function App() {
                     <small>Paint edits and undo controls are in the clinician panel.</small>
                   </div>
                 </details>}
-                <button className={showCanals ? "on" : ""} onClick={() => setShowCanals(!showCanals)}>Canals</button>
+                {SOURCES.map(([source, name]) => {
+                  const n = lines.filter((l) => l.source === source).length;
+                  return n > 0 && <button key={source} className={show[source] ? "on" : ""} aria-pressed={show[source]} title={`${show[source] ? "Hide" : "Show"} these lines`}
+                    onClick={() => setShow((s) => ({ ...s, [source]: !s[source] }))}><i className={`src ${source}`} aria-hidden="true" />{name} {n}</button>;
+                })}
                 </ToolGroup>
                 {attLayers.length > 0 && (
                   <ToolGroup label="Image overlay">
@@ -580,7 +595,7 @@ export default function App() {
                 <span className="keys">click: select tooth · shift+click: join piece · drag: pan · wheel/right: zoom · shift+drag: window</span>
               </div>
               <div className="legend">
-                <i className="visible" />visible canal <i className="cand" />candidate <i className="fbk" />fast break{result?.canals.some((c) => c.paired) && <><i className="two" />possible 2 canals</>}
+                {lines.some((l) => l.flagged) && <><i className="flag" />not accepted by the agents </>}<i className="cand" />candidate <i className="fbk" />fast break{result?.canals.some((c) => c.paired) && <><i className="two" />possible 2 canals</>}
                 <span className="pbar"><b style={{ background: PLASMA_CSS }} /><small>0</small> canal probability <small>1</small></span>
               </div>
             </>
@@ -598,7 +613,7 @@ export default function App() {
               onClick={() => setOverlay(v=>v === "apex" ? "none" : "apex")}>
               {overlay === "apex" ? "Original X-ray" : "Apex filter"}</button>}
             <button aria-pressed={showSeg} onClick={() => setShowSeg(v=>!v)}>{showSeg ? "Hide mask" : "Show mask"}</button>
-            <button aria-pressed={showCanals} onClick={() => setShowCanals(v=>!v)}>{showCanals ? "Hide canals" : "Show canals"}</button>
+            <button aria-pressed={showCanals} onClick={() => setShowCanals(!showCanals)}>{showCanals ? "Hide canals" : "Show canals"}</button>
           </div>
           <div className="askfoot">
             <span>{answerError || (pins.length === 12 ? "12 pins added. Undo to replace a pin." : "Choose a tool and click the X-ray. The agent draws the correction.")}</span>

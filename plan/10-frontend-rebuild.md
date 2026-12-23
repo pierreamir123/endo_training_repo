@@ -72,7 +72,7 @@ Under 900 px: the panel goes below the X-ray, which keeps at least 55% of the he
 Flagged canals are dashed and carry the word "Flagged". Hidden or visible is written in the row. A canal is *Agent* when
 its `methods` are `["ai-edit"]`. An agent redraw keeps the tracer's old line in the Tracer layer (attempt 1).
 
-When dentist traces exist, each tracer or agent row also shows its distance to the nearest dentist trace: median and
+When dentist traces exist, the canal closest to each one also shows its distance to that trace: median and
 largest, in mm, or px without a pixel size. Label: "distance to your trace", never "accuracy".
 
 ## Design tokens
@@ -129,8 +129,8 @@ browser check with a public case, commit. The app must work after each task.
 - [x] Tests: `flagged_run_is_not_reviewed`, `refused_edit_is_kept`, `old_run_without_agent_replays`, plus the existing replay test.
 
 ### 3. Lines by source
-- [ ] `lines()` and `distance(a, b)`; the viewer draws lines from this list with source colours, prefixes and flags.
-- [ ] Tests: `redraw_keeps_tracer_line`, `added_canal_is_agent`, `refused_has_reason`, `distance_same_line_is_zero`, `distance_without_pixel_size_is_px`.
+- [x] `lines()` and `distance(a, b)`; the viewer draws lines from this list with source colours, prefixes and flags.
+- [x] Tests: `redraw_keeps_tracer_line`, `added_canal_is_agent`, `refused_has_reason`, `distance_same_line_is_zero`, `distance_without_pixel_size_is_px`.
 
 ### 4. Tokens and shell
 - [ ] `tokens.css`, top bar, tool rail, stage, side panel, timeline, three widths. Remove modes and the start screen.

@@ -8,6 +8,7 @@ import { snapTrace, type Canal, type Stack, type EditEv, type Layer, type Meta, 
 import { splice } from "./store";
 import { PAIRED, type Mark } from "./frames";
 import type { Plot } from "./plot";
+import type { Line } from "./lines";
 
 /** plasma colour ramp (perceptual, colour-blind safe, distinct from the green visible canals): p 0..1 -> css */
 const PLASMA = [[13, 8, 135], [126, 3, 168], [204, 71, 120], [248, 149, 64], [240, 249, 33]];
@@ -58,11 +59,11 @@ type Props = {
   showSeg: boolean;
   maskOpacity?: number;
   segFile: string;
-  showCanals: boolean;
+  showCanals: boolean;             // candidates and fast breaks, the tracer's hints
+  lines: Line[];                   // the canals to draw, each with who drew it
   layer: Layer | null;   // method / probability overlay drawn over the X-ray
   opacity: number;
   onPick: (toothId: number, shift: boolean) => void;
-  doctor: [number, number][][];   // the dentist's saved canals
   pins?: import("./api").OutlineMark[];
   draft: [number, number][];      // the one being drawn
   drawing: boolean;               // true: a click adds a point instead of selecting a tooth
@@ -109,12 +110,13 @@ function Paired({ id, p, fb }: { id: string; p: NonNullable<Canal["paired"]>; fb
   );
 }
 
-export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, maskOpacity = 0.65, segFile, showCanals, layer, opacity, onPick, doctor, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera, annotationTool, focusAnnotationUID, savedAnnotations, onAnnotations }: Props) {
+export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, maskOpacity = 0.65, segFile, showCanals, layer, opacity, onPick, lines, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera, annotationTool, focusAnnotationUID, savedAnnotations, onAnnotations }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const vpRef = useRef<Types.IStackViewport | null>(null);
   const imageId = useRef("");
   const [m, setM] = useState<string>("matrix(1 0 0 1 0 0)");
   const [hover, setHover] = useState<number | null>(null);
+  const [why, setWhy] = useState<string | null>(null); // refused line whose reason is open
   const down = useRef<[number, number] | null>(null);
   const toolRef = useRef(annotationTool);
   const savedRef = useRef(savedAnnotations);
@@ -340,18 +342,6 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
                       p {(r.probability ?? 0).toFixed(2)}</text>
                   </g>
                 ) : <polyline key={`r${i}`} points={poly(r.centreline)} className="cand" />)}
-                {result.canals.map((c) => {
-                  const end = c.centreline.at(-1)!;
-                  const prob = c.kind === "hidden" && c.prob_trace?.length;  // hidden: coloured by probability
-                  return (
-                    <g key={c.id}>
-                      {prob ? <ProbLine t={c.prob_trace!} cls="pcanal" /> : <polyline points={poly(c.centreline)} className={`canal ${c.kind}`} />}
-                      <text x={end[0] + fb * 0.6} y={end[1]} fontSize={fb} className={`lbl ${c.kind}`}>{c.id}</text>
-                      {c.paired && <Paired id={c.id} p={c.paired} fb={fb} />}
-                      {prob ? <text x={end[0] + fb * 0.6} y={end[1] + fb} fontSize={fb * 0.75} className="plbl">p {(c.probability ?? 0).toFixed(2)}</text> : null}
-                    </g>
-                  );
-                })}
                 {result.fast_breaks?.map((f, i) => (
                   <g key={`f${i}`} className="fb">
                     <circle cx={f.xy[0]} cy={f.xy[1]} r={fb * 0.6} />
@@ -360,12 +350,21 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
                 ))}
               </>
             )}
-            {doctor.map((t, i) => (
-              <g key={`d${i}`}>
-                <polyline points={poly(t)} className="doc" />
-                <text x={t.at(-1)![0] + fb * 0.5} y={t.at(-1)![1]} fontSize={fb} className="doclbl">D{i + 1}</text>
-              </g>
-            ))}
+            {lines.map((l) => {
+              const old = l.source === "tracer" && !l.canal, at = (old || l.source === "refused" ? l.points[0] : l.points.at(-1)!), open = why === l.key;
+              const toggle = () => setWhy(open ? null : l.key), free = !drawing && !annotationTool;
+              return (
+                <g key={l.key} className={`tline ${l.source} ${l.flagged ? "flagged" : ""} ${old ? "old" : ""}`}>
+                  <polyline points={poly(l.points)} />
+                  <g {...(l.source === "refused" && { className: free ? "ask" : "", role: "button", tabIndex: 0, "aria-expanded": open, "aria-label": `Refused line ${l.label}. ${l.note}`,
+                    onClick: toggle, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } } })}>
+                    {l.source === "refused" && <polyline points={poly(l.points)} className="hit" />}
+                    <text x={at[0] + ui * 0.6} y={at[1]} fontSize={ui * 1.1}>{l.label}{open ? ` refused: ${l.note}` : ""}</text>
+                  </g>
+                  {l.canal?.paired && <Paired id={l.canal.id} p={l.canal.paired} fb={fb} />}
+                </g>
+              );
+            })}
             {stack && Object.entries(stack.cands).map(([id, c]) => (
               <g key={id} className="scand">
                 <polyline points={poly(c.centreline)} />

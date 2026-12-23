@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { flagged, sendFeedback, type Meta, type Result } from "../api";
+import { flagged, sendFeedback, type Doctor, type Meta, type Result } from "../api";
 import { Thumb } from "../Activity";
 import { METHOD_NAMES } from "../methodNames";
 import type { Finding } from "../frames";
+import { distanceText, matched, type Line, type Nearest } from "../lines";
 /** 0..100 as a ring in the finding's colour */
 function Ring({ pct, label }: { pct: number; label: string }) {
   return (
@@ -29,8 +30,8 @@ const KINDS: [string, string][] = [["two", "possible 2 canals"], ["accepted", "v
 const SEEN_ICONS: Record<string, string> = { "root canal filling": "▮", filling: "◧", crown: "♛", "possible apical radiolucency": "◎" };
 
 /** one finding: thumbnail + a plain line; click zooms the X-ray to it, the numbers stay under Details */
-function FindingCard({ f, meta, r, sel, pick, setHot, children }: {
-  f: Finding; meta: Meta; r: Result; sel: string | null; pick: (id: string | null) => void; setHot: (id: string | null) => void; children?: ReactNode;
+function FindingCard({ f, meta, r, sel, pick, setHot, line, near, children }: {
+  line?: Line; near?: Nearest | null; f: Finding; meta: Meta; r: Result; sel: string | null; pick: (id: string | null) => void; setHot: (id: string | null) => void; children?: ReactNode;
 }) {
   const on = f.id === sel;
   return (
@@ -41,6 +42,7 @@ function FindingCard({ f, meta, r, sel, pick, setHot, children }: {
         <span className="cardtext"><b>{f.title}</b><span>{f.note}</span>{f.deg != null && <Curve deg={f.deg} />}</span>
         {f.pct != null && <Ring pct={f.pct} label={f.status === "maybe" ? "probability" : "confidence"} />}
       </button>
+      {line && <p className="fsrc"><i className={`src ${line.source}`} aria-hidden="true" />{line.source === "agent" ? "Drawn by the agent" : "Drawn by the tracer"}{line.flagged ? " · Flagged" : ""}{near ? ` · ${distanceText(near, meta.mm_per_px)}` : ""}</p>}
       {children && <details><summary>Details</summary>{children}</details>}
     </div>
   );
@@ -51,8 +53,8 @@ const union = (items: Finding[]) => {
   return b.length ? [Math.min(...b.map((x) => x[0])), Math.min(...b.map((x) => x[1])), Math.max(...b.map((x) => x[2])), Math.max(...b.map((x) => x[3]))] : null;
 };
 
-export default function FindingsPanel({ r, meta, items, sel, pick, setHot, final }: {
-  r: Result; meta: Meta; items: Finding[]; sel: string | null; pick: (id: string | null) => void; setHot: (id: string | null) => void;
+export default function FindingsPanel({ lines, traces, r, meta, items, sel, pick, setHot, final }: {
+  lines: Line[]; traces: Doctor["traces"]; r: Result; meta: Meta; items: Finding[]; sel: string | null; pick: (id: string | null) => void; setHot: (id: string | null) => void;
   final: { run_id?: string; script: string; search_log: string; plan?: string } | null;
 }) {
   const caseId = meta.id;
@@ -76,7 +78,8 @@ export default function FindingsPanel({ r, meta, items, sel, pick, setHot, final
   };
   const card = (id: string, children?: ReactNode) => {
     const f = items.find((x) => x.id === id);
-    return f && <FindingCard key={id} f={f} meta={meta} r={r} sel={sel} pick={(x) => { setPlaying(false); pick(x); }} setHot={setHot}>{children}</FindingCard>;
+    const line = lines.find((l) => l.canal && id === `c:${l.canal.id}`);
+    return f && <FindingCard key={id} line={line} near={line && matched(line, lines, traces)} f={f} meta={meta} r={r} sel={sel} pick={(x) => { setPlaying(false); pick(x); }} setHot={setHot}>{children}</FindingCard>;
   };
   const [fb, setFb] = useState<"" | "correct">("");
   const [corr, setCorr] = useState({ canal_count: "", vertucci_type: "", working_length_mm: "" });
