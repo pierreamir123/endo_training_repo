@@ -601,9 +601,11 @@ def save_doctor(cid: str, body: Doctor):
         raise HTTPException(400, "a trace needs at least two points")
     edits = _edits(d)
     if not (body.traces or body.roots or body.annotations or body.pulpal or body.apical or body.notes.strip() or edits):
+        if feedback.clear_doctor(d):
+            return {"message": "Saved: the record is empty now."}
         raise HTTPException(400, "draw a canal, correct the mask or enter a diagnosis first")
     feedback.save_doctor(d, body.model_dump() | {"mask_edits": len(edits)})
-    return {"message": f"Saved: {len(body.traces)} canal(s), the diagnosis" + (f" and the corrected mask ({len(edits)} edits)." if edits else ".")}
+    return {"message": f"Saved: {len(body.traces)} canal(s) and your notes" + (f", plus the corrected mask ({len(edits)} edits)." if edits else ".")}
 
 
 DIST = os.path.join(HERE, "web", "dist")

@@ -56,6 +56,16 @@ class HistoryTest(unittest.TestCase):
         self.assertTrue((Path(training) / self.d.name / "doctor.json").exists())
         self.assertEqual(self.client.post(self.url + "/doctor", json={"annotations": record["annotations"]}).status_code, 200)
 
+    def test_clear_saved_record(self):
+        Image.new("L", (40, 40)).save(self.d / "image.png")
+        training = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(feedback, "TRAINING", training))
+        self.assertEqual(self.client.post(self.url + "/doctor", json={}).status_code, 400)
+        self.client.post(self.url + "/doctor", json={"traces": [{"points": [[1, 2], [3, 4]], "label": "C1"}]})
+        self.assertEqual(self.client.post(self.url + "/doctor", json={}).status_code, 200)
+        self.assertEqual(self.client.get("/api/doctor/" + self.d.name).json()["traces"], [])
+        self.assertFalse((Path(training) / self.d.name / "doctor.json").exists())  # an empty record is not ground truth
+
     def test_canvas_interrupt(self):
         sessions.write(self.d / "meta.json", {"id":self.d.name, "mm_per_px":None, "width":40, "height":40})
         waiting = threading.Event()

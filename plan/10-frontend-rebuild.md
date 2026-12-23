@@ -117,11 +117,11 @@ Work on a new branch `ui-rebuild`. In every task: failing test first (`node --te
 browser check with a public case, commit. The app must work after each task.
 
 ### 1. Saving that works (in the current UI)
-- [ ] `record.save()` closes an open draft of 2 or more points, posts the record, and clears dirty only on success.
-- [ ] Save button in the header with `Unsaved` / `Saving` / `Saved 04:12` / `Not saved, retry`; `Ctrl+S`; the workflow button saves too.
-- [ ] Dirty includes an open draft. Unsaved work is kept in `localStorage` per case and offered after a reload.
-- [ ] Server: accept an empty record when `doctor.json` already exists, so the last trace can be deleted.
-- [ ] Tests: `save_includes_open_draft`, `failed_save_stays_dirty`, `draft_restored_for_same_case_only`, server `test_clear_saved_record`.
+- [x] `record.save()` closes an open draft of 2 or more points, posts the record, and clears dirty only on success.
+- [x] Save button in the header with `Unsaved` / `Saving` / `Saved 04:12` / `Not saved, retry`; `Ctrl+S`; the workflow button saves too.
+- [x] Dirty includes an open draft. Unsaved work is kept in `localStorage` per case and offered after a reload.
+- [x] Server: accept an empty record when `doctor.json` already exists, so the last trace can be deleted.
+- [x] Tests: `save_includes_open_draft`, `failed_save_stays_dirty`, `draft_restored_for_same_case_only`, server `test_clear_saved_record`.
 
 ### 2. Run state
 - [ ] Move `receive()` into `reduce(state, event)`; `App.tsx` reads it from the store.

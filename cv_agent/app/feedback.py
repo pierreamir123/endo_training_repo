@@ -55,6 +55,14 @@ def save_doctor(d, record):
         pm.save(os.path.join(out, "doctor_mask.png"))
 
 
+def clear_doctor(d):
+    """the dentist deleted everything: an empty record must not count as ground truth. -> was there a record?"""
+    found = [p for p in (os.path.join(d, "doctor.json"), os.path.join(TRAINING, os.path.basename(d), "doctor.json")) if os.path.exists(p)]
+    for p in found:
+        os.remove(p)
+    return bool(found)
+
+
 def _palette():
     """the dataset's own label palette when available, so these masks look and load exactly like PRAD's"""
     import glob

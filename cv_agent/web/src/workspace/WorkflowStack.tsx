@@ -28,7 +28,7 @@ export default function WorkflowStack(props: Props) {
       <li className={hasCase && !selectedToothCount ? "current" : selectedToothCount ? "done" : ""} aria-current={step === 1 ? "step" : undefined}><button disabled={!hasCase} onClick={props.onSelectTooth}>Select tooth</button><small>{selectedToothCount ? `${selectedToothCount} selected` : "Choose one tooth"}</small></li>
       <li className={running ? "current" : result ? "done" : ""} aria-current={step === 2 || step === 3 ? "step" : undefined}><button disabled={!selectedToothCount} onClick={props.onWork}>{mode === "analysis" ? "Analyse" : "Annotate"}</button><small>{running ? "Agent working" : result ? `${result.canal_count} canals found · review` : mode === "analysis" ? "Run selected tooth" : "Trace canals and roots"}</small></li>
       <li className={result && reviewStatus !== "reviewed" ? "current" : reviewStatus === "reviewed" ? "done" : ""} aria-current={step === 4 ? "step" : undefined}><button disabled={!result} onClick={props.onReview}>Review</button><small>{reviewStatus === "reviewed" ? "Reviewed" : result ? "Clinician review needed" : "Check traces and masks"}</small></li>
-      <li className={dirty ? "current" : ""} aria-current={dirty ? "step" : undefined}><button disabled={!hasCase} onClick={props.onSave}>{dirty ? "Save changes" : "Save annotations"}</button><small>{annotationCount} image marks · {traceCount} canal traces{dirty ? " · unsaved" : ""}</small></li>
+      <li className={dirty ? "current" : ""} aria-current={dirty ? "step" : undefined}><button disabled={!hasCase} onClick={props.onSave}>{dirty ? "Save changes" : "Your annotations"}</button><small>{annotationCount} image marks · {traceCount} canal traces{dirty ? " · unsaved" : ""}</small></li>
     </ol>
   </details>;
 }

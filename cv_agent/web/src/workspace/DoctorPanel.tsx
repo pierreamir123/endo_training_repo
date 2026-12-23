@@ -1,27 +1,25 @@
 import { useState, type ReactNode } from "react";
 import { annotation } from "@cornerstonejs/tools";
-import { saveDoctor, type Doctor, type ImageAnnotation, type Pt } from "../api";
+import { type Doctor, type ImageAnnotation, type Pt } from "../api";
 import { history } from "../store";
+import { closeDraft } from "../record";
 import { ANNOTATION_TOOLS } from "../annotationTools";
 const PULPAL = ["Normal pulp", "Reversible pulpitis", "Symptomatic irreversible pulpitis", "Asymptomatic irreversible pulpitis",
   "Pulp necrosis", "Previously treated", "Previously initiated therapy"];
 const APICAL = ["Normal apical tissues", "Symptomatic apical periodontitis", "Asymptomatic apical periodontitis",
   "Acute apical abscess", "Chronic apical abscess", "Condensing osteitis"];
 
-type DoctorProps = { id: string; rec: Doctor; setRec: (d: Doctor) => void; onSaved?: (d: Doctor) => void; onFocusAnnotation?: (uid: string) => void; draft: Pt[]; setDraft: (p: Pt[]) => void; drawing: boolean; setDrawing: (b: boolean) => void; mask: MaskTool; adjust: boolean; setAdjust: (b: boolean) => void; annotationMode: boolean; tool: string; setTool: (name: string) => void; calibrated: boolean };
+type DoctorProps = { rec: Doctor; setRec: (d: Doctor) => void; onFocusAnnotation?: (uid: string) => void; draft: Pt[]; setDraft: (p: Pt[]) => void; drawing: boolean; setDrawing: (b: boolean) => void; mask: MaskTool; adjust: boolean; setAdjust: (b: boolean) => void; annotationMode: boolean; tool: string; setTool: (name: string) => void; calibrated: boolean };
 
 export type MaskTool = { region: boolean; setRegion: (b: boolean) => void; label: number; setLabel: (n: number) => void; edits: number; names: string[]; apply: () => void; undo: () => void; reset: () => void; smart: boolean; neg: boolean; setNeg: (b: boolean) => void; start: (smart: boolean) => void; npts: number };
 
 type DoctorSection = "tools" | "mask" | "canals" | "roots" | "diagnosis";
 
 /** the dentist's own canals (clicked on the X-ray) and diagnosis */
-export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft, setDraft, drawing, setDrawing, mask, adjust, setAdjust, annotationMode, tool, setTool, calibrated }: DoctorProps) {
-  const [sent, setSent] = useState("");
-  const [saveError, setSaveError] = useState(false);
-  const [saving, setSaving] = useState(false);
+export function DoctorPanel({ rec, setRec, onFocusAnnotation, draft, setDraft, drawing, setDrawing, mask, adjust, setAdjust, annotationMode, tool, setTool, calibrated }: DoctorProps) {
   const [section, setSection] = useState<DoctorSection>(annotationMode ? "tools" : "mask");
   const [deletedAnnotation, setDeletedAnnotation] = useState<{ item: ImageAnnotation; index: number } | null>(null);
-  const edit = (d: Partial<Doctor>) => { setSent(""); setRec({ ...rec, ...d }); };
+  const edit = (d: Partial<Doctor>) => setRec({ ...rec, ...d });
   const annotationGroups = new Map<string, { item: ImageAnnotation; index: number }[]>();
   (rec.annotations ?? []).forEach((item, index) => {
     const tooth = item.tooth == null ? "Selected tooth" : typeof item.tooth === "number" ? `Tooth ${item.tooth}` : String(item.tooth).startsWith("selected:") ? "Selected tooth" : `Tooth ${item.tooth}`;
@@ -42,15 +40,9 @@ export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft
     edit({ annotations }); setDeletedAnnotation(null);
   }
   const finish = () => {
-    if (draft.length >= 2) edit({ traces: [...rec.traces, { points: draft, label: "" }] });
+    setRec(closeDraft(rec, draft));
     setDraft([]);
   };
-  async function save() {
-    setSaving(true); setSaveError(false);
-    try { setSent((await saveDoctor(id, rec)).message); onSaved?.(rec); }
-    catch (e) { setSaveError(true); setSent(`Save failed. Your edits are still here. Retry when the server is available. ${(e as Error).message}`); }
-    finally { setSaving(false); }
-  }
   return (
     <div className="findings doctor">
       <div className="doctor-workspace">
@@ -80,7 +72,7 @@ export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft
       {annotationMode && section === "tools" && <div className="block annotation-tools">
         <h4>Annotation tools</h4>
         <p className="annotation-warning">Measurements are reference values and require clinical verification. Image marks and root records are saved separately.</p>
-        <p className="dimnote">Choose a tool and draw on the X-ray. Use middle-drag to pan and right-drag or the wheel to zoom. Save below when finished.</p>
+        <p className="dimnote">Choose a tool and draw on the X-ray. Use middle-drag to pan and right-drag or the wheel to zoom. Press Save at the top when finished.</p>
         {!calibrated && <p className="annotation-warning" role="status">Pixel spacing is unavailable. Length tools are disabled, and measurements shown by outline tools are not calibrated.</p>}
         <p className="active-canvas-tool" role="status">Active canvas tool: <strong>{ANNOTATION_TOOLS.find(item => item.tool.toolName === tool)?.label ?? "Select tooth / pan"}</strong>. Choose tools from the canvas rail; keyboard shortcuts are listed there.</p>
         <p className="dimnote">{(rec.annotations ?? []).length} Cornerstone annotation(s) in this case. Use Erase annotation to remove one.</p>
@@ -163,7 +155,7 @@ export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft
             <>
               <button className="primary" disabled={draft.length < 2} onClick={finish}>Finish canal</button>
               <button className="ghost" disabled={!draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo point</button>
-              <button className="ghost" onClick={() => { setDraft([]); setDrawing(false); }}>Stop drawing</button>
+              <button className="ghost" onClick={() => { finish(); setDrawing(false); }}>Stop drawing</button>
             </>
           )}
         </div>
@@ -207,8 +199,6 @@ export function DoctorPanel({ id, rec, setRec, onSaved, onFocusAnnotation, draft
           <option value="">Apical diagnosis…</option>{APICAL.map((x) => <option key={x}>{x}</option>)}
         </select>
         <textarea placeholder="Clinical findings, tests, notes" value={rec.notes} onChange={(e) => edit({ notes: e.target.value })} />
-        <button className="primary" disabled={saving} onClick={save}>{saving ? "Saving…" : "Save corrections, tracing and diagnosis"}</button>
-        {sent && <div className={saveError ? "save-error" : "sent"} role={saveError ? "alert" : "status"}>{sent}</div>}
       </div>}
         </div>
       </div>

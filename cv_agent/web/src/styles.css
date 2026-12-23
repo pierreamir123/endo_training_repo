@@ -618,3 +618,8 @@ header .history { max-width: 185px; padding: 6px; border: 1px solid var(--line);
 .askfoot { margin-top:10px; }
 .askfoot span { color:#b5c7d5; font-size:12px; flex:1 1 190px; }
 .askmask button:focus-visible { outline:2px solid white; outline-offset:2px; }
+
+.savebar { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.savebar span { max-width: 320px; }
+.savebar .unsaved { color: var(--warn); }
+.savebar button { white-space: nowrap; }

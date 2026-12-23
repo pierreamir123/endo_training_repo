@@ -5,8 +5,9 @@ import CodeRuns from "./CodeRuns";
 
 const CODE = new Set(["execute", "write_file", "edit_file"]);  // code output is drawn only when the code says so (PLOT lines)
 import { itemBox, plotOf } from "./plot";
-import { answerOutline, flagged, type OutlineQuestion, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, samMask, select, undoMask, upload, reconcileAnnotations, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
+import { answerOutline, flagged, type OutlineQuestion, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, samMask, select, undoMask, upload, reconcileAnnotations, saveDoctor, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
 import { history, useRec } from "./store";
+import { closeDraft, forget, isDirty, keep, recall, saveRecord } from "./record";
 import ToothChart from "./ToothChart";
 import ToolGroup from "./ToolGroup";
 import { ANNOTATION_TOOLS } from "./annotationTools";
@@ -92,7 +93,6 @@ export default function App() {
   const [tab, setTab] = useState<"agent" | "findings" | "doctor">(() => sessionStorage.getItem("endo-mode") === "annotation" ? "doctor" : "agent");
   const { rec, setRec } = useRec();
   const [savedDoctorValue, setSavedDoctorValue] = useState(JSON.stringify(useRec.getState().rec));
-  const doctorDirty = JSON.stringify(rec) !== savedDoctorValue;
   const allowConfirmedNavigation = useRef(false);
   const [ghost, setGhost] = useState<Proposal | null>(null);          // what the AI is about to try
   const [aiEdits, setEditLog] = useState<(EditEv & { n: number; attempt: number })[]>([]);  // what each AI edit did
@@ -109,6 +109,9 @@ export default function App() {
   const [drawing, setDrawing] = useState(false);
   const [consent, setConsent] = useState(false); // this case only: send a crop of the tooth to Gemini
   const [region, setRegion] = useState(false); // drawing a mask correction instead of a canal
+  const canalDraft = region ? [] : draft;
+  const doctorDirty = isDirty(rec, canalDraft, savedDoctorValue);
+  const [save, setSave] = useState<{ state: "idle" | "saving" | "saved" | "error"; text: string }>({ state: "idle", text: "" });
   const [paintLabel, setPaintLabel] = useState(1);
   const [smart, setSmart] = useState(false); // region comes from SAM clicks instead of a hand-drawn polygon
   const [neg, setNeg] = useState(false);
@@ -218,6 +221,36 @@ export default function App() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [doctorDirty]);
 
+  useEffect(() => { // unsaved work survives a reload or a closed tab
+    if (!meta || archived) return;
+    if (doctorDirty) keep(localStorage, meta.id, closeDraft(rec, canalDraft)); else forget(localStorage, meta.id);
+  }, [meta?.id, archived, doctorDirty, rec, draft, region]);
+
+  const canSave = !!meta && !locked && save.state !== "saving" && (doctorDirty || edits > 0);
+  async function saveNow() {
+    if (!meta || !canSave) return;
+    setSave({ state: "saving", text: "" });
+    if (!region) { setRec(closeDraft(rec, draft)); setDraft([]); } // the line is a trace now; clicks during the request start the next one
+    const out = await saveRecord(rec, canalDraft, (r) => saveDoctor(meta.id, r));
+    if (out.ok) setSavedDoctorValue(JSON.stringify(out.rec));
+    setSave(out.ok ? { state: "saved", text: `${out.message} ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` } : { state: "error", text: out.message });
+  }
+  function discardRecord() {
+    if (!window.confirm("Discard your unsaved changes and go back to the last saved record?")) return;
+    allowConfirmedNavigation.current = true;
+    if (meta) forget(localStorage, meta.id);
+    location.reload(); // the image marks live in the viewer, so a reload is the clean way back
+  }
+  const saveKey = useRef(saveNow);
+  saveKey.current = saveNow;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); if (!e.repeat) saveKey.current(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   function openHistoryCase(id: string) {
     if (!id) return;
     if (doctorDirty && !window.confirm("This case has unsaved annotation changes. Leave without saving?")) return;
@@ -230,7 +263,9 @@ export default function App() {
     if (!id) return;
     setPhase("uploading");
     reopen(id).then(async (c) => {
-      setMeta(c.meta); setRec(c.doctor); setSavedDoctorValue(JSON.stringify(c.doctor)); history().clear(); setEdits(c.edits);
+      const unsaved = c.meta.id.includes("-") ? null : recall(localStorage, c.meta.id, c.doctor);
+      if (unsaved) setSave({ state: "idle", text: "Unsaved work from this computer was restored." });
+      setMeta(c.meta); setRec(unsaved ?? c.doctor); setSavedDoctorValue(JSON.stringify(c.doctor)); history().clear(); setEdits(c.edits);
       setFdi(c.fdi); setProj(c.projection);
       if (c.selection) {
         setPicked(c.selection.teeth); setOutlines(c.selection.outlines); setPulp(c.selection.pulp_outlines);
@@ -426,6 +461,14 @@ export default function App() {
           const next = mode === "analysis" ? "annotation" : "analysis";
           sessionStorage.setItem("endo-mode", next); setMode(next); setTab(next === "analysis" ? "agent" : "doctor"); setAnnotationTool("");
         }}>Switch to {mode === "analysis" ? "annotation" : "analysis"}</button>
+        {meta && !archived && <div className="savebar">
+          <span role={save.state === "error" ? "alert" : "status"} className={save.state === "error" ? "save-error" : doctorDirty ? "unsaved" : "sent"}>
+            {save.state === "saving" ? "Saving…" : save.state === "error" ? `Not saved: ${save.text}` : doctorDirty ? (save.state === "idle" && save.text) || "Unsaved changes" : save.state === "saved" ? save.text : ""}
+          </span>
+          {doctorDirty && save.state !== "saving" && <button className="ghost" disabled={locked} onClick={discardRecord}>Discard</button>}
+          <button className="primary" disabled={!canSave} onClick={saveNow} aria-keyshortcuts="Control+S" title={phase === "running" ? "You can save when the analysis has finished" : "Save your traces, marks and diagnosis (Ctrl+S)"}>
+            {save.state === "error" ? "Retry save" : "Save"}</button>
+        </div>}
         <ServerStatus />
         <select className="history" aria-label="Case history" value="" onFocus={refreshHistory}
           disabled={busy || phase === "uploading"} onChange={e => openHistoryCase(e.target.value)}>
@@ -622,7 +665,7 @@ export default function App() {
             mode={mode} annotationCount={rec.annotations?.length ?? 0} traceCount={rec.traces.length} dirty={doctorDirty}
             onOpenCase={() => fileRef.current?.click()} onSelectTooth={() => setView("xray")}
             onWork={() => setTab(mode === "analysis" ? "agent" : "doctor")} onReview={() => setTab("findings")}
-            onSave={() => setTab("doctor")} />
+            onSave={() => doctorDirty ? saveNow() : setTab("doctor")} />
           <div className="setup">
             {mode === "analysis" && <><label className="askoption" title="Pause once on the X-ray for up to 30 seconds">
               <input type="checkbox" checked={askOutline} disabled={locked} onChange={e=>setAskOutline(e.target.checked)} />
@@ -767,7 +810,7 @@ export default function App() {
               {!steps.length && phase !== "error" && phase !== "running" && <div className="empty">{meta ? "Press Analyse. Each thing the agent does appears under the X-ray as it happens." : ""}</div>}
             </div>
           ) : tab === "doctor" && meta ? (
-            <DoctorPanel key={meta.id} id={meta.id} rec={rec} setRec={setRec} onSaved={d => setSavedDoctorValue(JSON.stringify(d))} onFocusAnnotation={uid => { setFocusAnnotationUID(uid); setView("xray"); }} draft={draft} setDraft={setDraft} drawing={drawing} setDrawing={setDrawing} mask={mask} adjust={adjust} setAdjust={setAdjust} annotationMode={true} tool={annotationTool} setTool={(name) => { setAnnotationTool(name); if (name) { setView("xray"); setAdjust(false); } }} calibrated={!!meta.mm_per_px} />
+            <DoctorPanel key={meta.id} rec={rec} setRec={setRec} onFocusAnnotation={uid => { setFocusAnnotationUID(uid); setView("xray"); }} draft={draft} setDraft={setDraft} drawing={drawing} setDrawing={setDrawing} mask={mask} adjust={adjust} setAdjust={setAdjust} annotationMode={true} tool={annotationTool} setTool={(name) => { setAnnotationTool(name); if (name) { setView("xray"); setAdjust(false); } }} calibrated={!!meta.mm_per_px} />
           ) : null}
         </aside>
       </main>
