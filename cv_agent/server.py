@@ -12,6 +12,8 @@ POST /api/cases/{id}/doctor          the dentist's traces + diagnosis (GET /api/
 POST /api/cases/{id}/feedback        {"verdict": "approve"|"correct", "corrections": {...}, "comment"}
 Bound to localhost. Configured reviewers can receive image crops and text.
 """
+import io
+import zipfile
 import importlib.util
 import json
 import os
@@ -30,7 +32,7 @@ import cv2
 import numpy as np
 import pydicom
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictInt
 from pydicom.dataset import Dataset, FileMetaDataset
@@ -38,8 +40,11 @@ from pydicom.pixels import apply_modality_lut, apply_voi_lut
 from pydicom.uid import ExplicitVRLittleEndian, SecondaryCaptureImageStorage, generate_uid
 
 import agent
+import denpar
 import feedback
 import report
+import workspace
+from fuse import fuse
 from llm import load_env
 from refine import refine
 from review import Reviewer
@@ -170,6 +175,9 @@ def create_case(file: UploadFile = File(...)):
         with _gpu:
             model_mask, probs = segment_probs(os.path.join(d, "image.png"))
         mask, refine_stats = refine(gray8, probs)  # GMM fusion beside the model (see refine.py); analysis uses it
+        load_env()
+        found = [] if os.environ.get("TOOTH_MODEL") == "prnet" else denpar.teeth(gray8)
+        mask, teeth, tooth_info = fuse(mask, found, canal_trace.tooth_instances)  # DenPAR outlines, PRNet pulp
         np.save(os.path.join(d, "mask.npy"), mask)
         np.save(os.path.join(d, "mask_model.npy"), model_mask)
         for name, mk in (("mask.png", mask), ("mask_model.png", model_mask)):
@@ -180,7 +188,6 @@ def create_case(file: UploadFile = File(...)):
         ref = os.path.join(feedback.REPO, "dataset", "image", os.path.basename(file.filename or "-"))
         if os.path.isfile(ref) and open(ref, "rb").read() == data:
             open(os.path.join(d, "public"), "w").close()
-        teeth = canal_trace.tooth_instances(mask)  # one id per tooth; touching teeth split automatically
         np.save(os.path.join(d, "teeth.npy"), teeth)
     except Exception as e:  # unreadable upload: say so, keep nothing
         shutil.rmtree(d, ignore_errors=True)
@@ -188,7 +195,7 @@ def create_case(file: UploadFile = File(...)):
     meta = {"id": cid, "width": int(gray8.shape[1]), "height": int(gray8.shape[0]), "mm_per_px": spacing,
             "classes": [NAMES[c] for c in sorted(set(np.unique(mask).tolist()) - {0})],
             "legend": {NAMES[i]: "#%02x%02x%02x" % tuple(PAL[i]) for i in range(1, len(NAMES))},
-            "refine": refine_stats, "public": os.path.exists(os.path.join(d, "public"))}
+            "refine": refine_stats, "tooth_info": tooth_info, "public": os.path.exists(os.path.join(d, "public"))}
     json.dump(meta, open(os.path.join(d, "meta.json"), "w"))
     return meta | {"teeth": _teeth_meta(teeth)}
 
@@ -210,6 +217,23 @@ def report_pdf(cid: str):
     except (RuntimeError, subprocess.TimeoutExpired) as e:
         raise HTTPException(500, str(e))
     return FileResponse(out, media_type="application/pdf", filename=f"canal-report-{cid}.pdf")
+
+
+@app.get("/api/cases/{cid}/export.zip")
+def export_zip(cid: str):
+    """masks, traces and measurements of the run, plus the agents' notes and saved views"""
+    d = _output(cid)
+    if not os.path.isdir(os.path.join(d, "export")):
+        raise HTTPException(409, "run the agent first")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, root in (("export", os.path.join(d, "export")), ("agent", os.path.join(workspace.case_dir(d), "agent"))):
+            for path, _, files in os.walk(root):
+                for f in files:
+                    full = os.path.join(path, f)
+                    z.write(full, os.path.join(name, os.path.relpath(full, root)))
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="canals-{cid}.zip"'})
 
 
 @app.get("/api/cases/{cid}/{name}")

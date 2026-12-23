@@ -159,7 +159,7 @@ def session_real(d, mask, x, y):
     (folder / "meta.json").write_text(json.dumps({"id": folder.name, "mm_per_px": 0.02}))
     base = "/api/cases/" + folder.name
 
-    def no_model(sb, tools, public, review):
+    def no_model(sb, review, public):
         assert np.any(review.cost != review.base_cost), "the reviewer missed the tracer probability layer"
         # Simulate one small correction along an exterior boundary on the temporary dataset copy.
         # Run the actual mask validator, retrace and image publisher.

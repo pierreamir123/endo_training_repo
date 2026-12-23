@@ -14,6 +14,7 @@ from pydantic import BaseModel
 import measure
 import roles
 import workspace
+from run_budget import TimedReview
 from states import MASK_STATES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -158,8 +159,17 @@ def specs(review):
                 roles.skill_block(role), learned, seen) if p)
             out.append({"name": name, "description": f"The {role} of root {root} ({x.get('name')}).",
                         "system_prompt": prompt, "tools": tools,
-                        "middleware": [ModelCallLimitMiddleware(run_limit=TURNS[role], exit_behavior="end")]})
+                        "middleware": [ModelCallLimitMiddleware(run_limit=TURNS[role], exit_behavior="end"),
+                                       *([Code(review)] if role == "engineer" and hasattr(review, "budget") else [])]})
     return out
+
+
+class Code(AgentMiddleware):
+    """the engineers' scripts must show their result on the film, and the stop button reaches them"""
+    wrap_tool_call = TimedReview.wrap_tool_call
+
+    def __init__(self, review):
+        self.review = review
 
 
 class Delegation(AgentMiddleware):

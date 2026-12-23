@@ -21,3 +21,5 @@ huggingface_hub==2.6.0
 safetensors==0.8.0
 tokenizers==0.23.3
 kernels==0.19.3
+# DenPAR tooth outlines (denpar.py)
+onnxruntime==1.32.0

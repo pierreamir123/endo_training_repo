@@ -23,12 +23,12 @@ class Orchestrator:
         self.stagnant = 0
         self.recent.clear()
 
-    def observe(self, call):
+    def observe(self, call, who=None):
         """Count calls between accepted edits or reports, including repeated identical requests."""
         name = call.get("name", "")
-        if name in ("task", "write_todos"):
+        if name in ("task", "write_todos", "case_status", "look"):  # repeats of these are normal in a team
             return None
-        signature = json.dumps([name, call.get("args", {})], sort_keys=True, default=str)
+        signature = json.dumps([who, name, call.get("args", {})], sort_keys=True, default=str)
         self.recent.append(signature)
         self.stagnant += 1
         if sum(s == signature for s in self.recent) >= MAX_IDENTICAL_CALLS:

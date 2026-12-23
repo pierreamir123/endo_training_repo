@@ -696,7 +696,7 @@ class Reviewer:
         new = json.loads(r.content)
         if len(new["canals"]) < len(self.result["canals"]):
             return "Rejected: the re-run lost a canal, so the previous traces are kept."
-        if self.staging:
+        if self.staging or self.board:
             if len(new["roots"]) != len(self.result["roots"]):
                 return "Rejected: root count changed. Previous mask retained."
             for root in self.result["roots"]:
