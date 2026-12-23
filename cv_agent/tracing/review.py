@@ -422,7 +422,8 @@ class Reviewer:
         keep = np.vstack([keep, path[-1:]]).round(1)
         length = measure.resample(keep)[1]
         edge = cv2.distanceTransform(self.tooth.astype(np.uint8), cv2.DIST_L2, 5)
-        if np.median(edge[path[:, 1].astype(int), path[:, 0].astype(int)]) < 12:
+        # 168 of 170 tracer canals (87 saved cases) have at most 12% of their length this close to the outline
+        if (edge[path[:, 1].astype(int), path[:, 0].astype(int)] < 20).mean() > 0.25:
             return "Rejected: that path runs along the outer edge of the root (ligament space), which is not a canal."
         if _kinks(path) >= 3:
             self.kinks = [[round(x), round(y)] for x, y in _kink_xy(path)[:4]]
@@ -837,12 +838,16 @@ class Reviewer:
         return out
 
     def twins(self, c):
-        """ids of the other canals of the same root that start and end where c does (orifice and apex within 25 px): two
-        canals that join apically, or one drawn twice. The dark-line support of each tells which."""
+        """{id: how far apart} for the other canals of the same root that start and end where c does (orifice and apex
+        within 25 px): two canals that join apically, or one drawn twice. The widest gap between the paths tells which."""
         e = lambda x: (np.asarray(x["centreline"][0], float), np.asarray(x["centreline"][-1], float))  # noqa: E731
         a = e(c)
-        return [o["id"] for o in self.result["canals"] if o is not c and o["root"] == c["root"]
-                and all(np.linalg.norm(p - q) < 25 for p, q in zip(a, e(o)))]
+        out = {}
+        for o in self.result["canals"]:
+            if o is not c and o["root"] == c["root"] and all(np.linalg.norm(p - q) < 25 for p, q in zip(a, e(o))):
+                gap = _dist(c["centreline"], o["centreline"], 100)
+                out[o["id"]] = f"up to {gap:.0f} px apart between the ends, " + ("not a duplicate" if gap >= 12 else "same path")
+        return out
 
     def outline_gap(self, c):
         """px between the canal's apical end and where the tooth outline ends, going on in the canal's own direction.

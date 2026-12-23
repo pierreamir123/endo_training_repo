@@ -33,8 +33,8 @@ The host may use MedSAM as an outline candidate. See the medsam-outline skill fo
 3. `set_trace` with 4-8 waypoints orifice -> apex ON the dark line; `move_point` / `extend_trace` / `trim_trace` for small
    fixes. After each edit read `dark_line_support_pct`: a real canal is usually over 55%; under 40% means you are not on a
    canal, redraw or delete.
-4. Two canals sharing both ends (`same_ends_as`) with support above 50% each are probably two canals joining at the apex:
-   keep both.
+4. Two canals sharing both ends (`same_ends_as`) are only a duplicate when it says "same path". Otherwise, with support
+   above 50% each, they are probably two canals joining at the apex: keep both.
 
 ## Code: always generate and run some
 Your job is not finished until you have run code in the sandbox and shown its output. Write a short Python script (numpy,

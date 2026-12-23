@@ -164,6 +164,22 @@ class RedrawTest(unittest.TestCase):
         self.assertIsNone(b.done_blocker())
         self.assertEqual(b.status()["C1"][0], "flagged")
 
+    def test_line_hugging_the_root_wall_is_refused(self):
+        r = reviewer()
+        r.g[60:341, 90:97] = 0  # a dark line 10-16 px inside the wall for 60% of the path, then the middle
+        path = [[94, 60], [94, 220], [150, 260], [150, 340]]
+        self.assertIn("outer edge", r.set_trace("C1", 1, path, "wall", snap=False))
+
+    def test_same_ends_say_how_far_apart_the_paths_run(self):
+        r = reviewer()
+        r.result["canals"] = [{"id": "C1", "root": 1, "centreline": [[150, 60], [150, 200], [150, 340]]},
+                              {"id": "C2", "root": 1, "centreline": [[150, 60], [190, 200], [150, 340]]},
+                              {"id": "C3", "root": 1, "centreline": [[151, 60], [151, 200], [151, 340]]}]
+        twins = r.twins(r.result["canals"][0])
+        self.assertIn("38 px apart", twins["C2"])  # nearest distance to a slanted path
+        self.assertIn("not a duplicate", twins["C2"])
+        self.assertIn("same path", twins["C3"])
+
     def test_one_length_everywhere(self):
         r = reviewer()
         r.set_trace("C1", 1, PATH, "x")
