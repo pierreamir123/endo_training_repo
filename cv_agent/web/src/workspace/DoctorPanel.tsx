@@ -9,15 +9,14 @@ const PULPAL = ["Normal pulp", "Reversible pulpitis", "Symptomatic irreversible 
 const APICAL = ["Normal apical tissues", "Symptomatic apical periodontitis", "Asymptomatic apical periodontitis",
   "Acute apical abscess", "Chronic apical abscess", "Condensing osteitis"];
 
-type DoctorProps = { rec: Doctor; setRec: (d: Doctor) => void; onFocusAnnotation?: (uid: string) => void; draft: Pt[]; setDraft: (p: Pt[]) => void; drawing: boolean; setDrawing: (b: boolean) => void; mask: MaskTool; adjust: boolean; setAdjust: (b: boolean) => void; annotationMode: boolean; tool: string; setTool: (name: string) => void; calibrated: boolean };
+type DoctorProps = { rec: Doctor; setRec: (d: Doctor) => void; onFocusAnnotation?: (uid: string) => void; draft: Pt[]; setDraft: (p: Pt[]) => void; drawing: boolean; setDrawing: (b: boolean) => void; mask: MaskTool; adjust: boolean; setAdjust: (b: boolean) => void; section: DoctorSection; setSection: (s: DoctorSection) => void; tool: string; setTool: (name: string) => void; calibrated: boolean };
 
 export type MaskTool = { region: boolean; setRegion: (b: boolean) => void; label: number; setLabel: (n: number) => void; edits: number; names: string[]; apply: () => void; undo: () => void; reset: () => void; smart: boolean; neg: boolean; setNeg: (b: boolean) => void; start: (smart: boolean) => void; npts: number };
 
-type DoctorSection = "tools" | "mask" | "canals" | "roots" | "diagnosis";
+export type DoctorSection = "tools" | "mask" | "canals" | "roots" | "diagnosis";
 
 /** the dentist's own canals (clicked on the X-ray) and diagnosis */
-export function DoctorPanel({ rec, setRec, onFocusAnnotation, draft, setDraft, drawing, setDrawing, mask, adjust, setAdjust, annotationMode, tool, setTool, calibrated }: DoctorProps) {
-  const [section, setSection] = useState<DoctorSection>(annotationMode ? "tools" : "mask");
+export function DoctorPanel({ rec, setRec, onFocusAnnotation, draft, setDraft, drawing, setDrawing, mask, adjust, setAdjust, section, setSection, tool, setTool, calibrated }: DoctorProps) {
   const [deletedAnnotation, setDeletedAnnotation] = useState<{ item: ImageAnnotation; index: number } | null>(null);
   const edit = (d: Partial<Doctor>) => setRec({ ...rec, ...d });
   const annotationGroups = new Map<string, { item: ImageAnnotation; index: number }[]>();
@@ -46,7 +45,7 @@ export function DoctorPanel({ rec, setRec, onFocusAnnotation, draft, setDraft, d
   return (
     <div className="findings doctor">
       <div className="doctor-workspace">
-        <nav className="doctor-side-tabs" role="tablist" aria-label="Annotation sections" aria-orientation="vertical" onKeyDown={event => {
+        <nav className="doctor-side-tabs" role="tablist" aria-label="Annotation sections" aria-orientation="horizontal" onKeyDown={event => {
           if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"].includes(event.key)) return;
           const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("[role='tab']")];
           if (!tabs.length) return;
@@ -56,12 +55,12 @@ export function DoctorPanel({ rec, setRec, onFocusAnnotation, draft, setDraft, d
           event.preventDefault(); tabs[next].focus(); tabs[next].click();
         }}>
           {([
-            { id: "tools", label: "Tools", count: rec.annotations?.length ?? 0, icon: <><circle cx="12" cy="12" r="8" /><path d="M12 8v8M8 12h8" /></> },
-            { id: "mask", label: "Segmentation", count: mask.edits, icon: <><path d="M5 4h14l2 4-2 12H5L3 8z" /><path d="M7 9c2-2 3 2 5 0s3 2 5 0" /></> },
+            { id: "tools", label: "Marks", count: rec.annotations?.length ?? 0, icon: <><circle cx="12" cy="12" r="8" /><path d="M12 8v8M8 12h8" /></> },
+            { id: "mask", label: "Mask", count: mask.edits, icon: <><path d="M5 4h14l2 4-2 12H5L3 8z" /><path d="M7 9c2-2 3 2 5 0s3 2 5 0" /></> },
             { id: "canals", label: "Canals", count: rec.traces.length, icon: <><path d="M7 4c-2 5 2 6 1 9s-1 5 2 7M17 4c2 5-2 6-1 9s1 5-2 7" /><path d="M12 5v14" /></> },
             { id: "roots", label: "Roots", count: rec.roots?.length ?? 0, icon: <><path d="M12 4v6M12 10 7 15M12 10l5 5M7 15v5M17 15v5" /><circle cx="12" cy="4" r="1" /></> },
             { id: "diagnosis", label: "Diagnosis", count: undefined, icon: <><path d="M7 4h10v2h3v14H4V6h3zM8 11h8M8 15h5" /></> },
-          ] as { id: DoctorSection; label: string; count?: number; icon: ReactNode }[]).filter(item => annotationMode || (item.id !== "tools" && item.id !== "roots")).map(item => (
+          ] as { id: DoctorSection; label: string; count?: number; icon: ReactNode }[]).map(item => (
             <button key={item.id} type="button" role="tab" id={`doctor-tab-${item.id}`} aria-selected={section === item.id} aria-controls="doctor-section-panel" tabIndex={section === item.id ? 0 : -1}
               className={section === item.id ? "active" : ""} onClick={() => setSection(item.id)} title={item.label}>
               <svg viewBox="0 0 24 24" aria-hidden="true">{item.icon}</svg><span>{item.label}</span>{item.count != null && item.count > 0 && <small>{item.count}</small>}
@@ -69,12 +68,12 @@ export function DoctorPanel({ rec, setRec, onFocusAnnotation, draft, setDraft, d
           ))}
         </nav>
         <div className="doctor-panel-content" id="doctor-section-panel" role="tabpanel" aria-labelledby={`doctor-tab-${section}`}>
-      {annotationMode && section === "tools" && <div className="block annotation-tools">
+      {section === "tools" && <div className="block annotation-tools">
         <h4>Annotation tools</h4>
         <p className="annotation-warning">Measurements are reference values and require clinical verification. Image marks and root records are saved separately.</p>
         <p className="dimnote">Choose a tool and draw on the X-ray. Use middle-drag to pan and right-drag or the wheel to zoom. Press Save at the top when finished.</p>
         {!calibrated && <p className="annotation-warning" role="status">Pixel spacing is unavailable. Length tools are disabled, and measurements shown by outline tools are not calibrated.</p>}
-        <p className="active-canvas-tool" role="status">Active canvas tool: <strong>{ANNOTATION_TOOLS.find(item => item.tool.toolName === tool)?.label ?? "Select tooth / pan"}</strong>. Choose tools from the canvas rail; keyboard shortcuts are listed there.</p>
+        <p className="active-canvas-tool" role="status">Active canvas tool: <strong>{ANNOTATION_TOOLS.find(item => item.tool.toolName === tool)?.label ?? "Select tooth / pan"}</strong>. Choose tools at the left of the X-ray; the keys are listed under Keys.</p>
         <p className="dimnote">{(rec.annotations ?? []).length} Cornerstone annotation(s) in this case. Use Erase annotation to remove one.</p>
         {(rec.annotations ?? []).length > 0 && <div className="annotation-list" aria-label="Individual image annotations">
           {[...annotationGroups].map(([group, entries]) => <section className="annotation-group" key={group}>
@@ -178,7 +177,7 @@ export function DoctorPanel({ rec, setRec, onFocusAnnotation, draft, setDraft, d
               onChange={e => edit({ traces: rec.traces.map((x, j) => j === i ? { ...x, canal_type: e.target.value } : x) })} /></div></div>
         ))}
       </div>}
-      {annotationMode && section === "roots" && <div className="block"><h4>Root and canal types</h4><p className="dimnote">Document the clinician's interpretation for each root. Canal configuration is optional.</p>
+      {section === "roots" && <div className="block"><h4>Root and canal types</h4><p className="dimnote">Document the clinician's interpretation for each root. Canal configuration is optional.</p>
         {(rec.roots ?? []).map((root, i) => <div className="root-record" key={i}>
           <div className="row"><input aria-label={`Root ${i+1} name`} placeholder="Root name" value={root.name} onChange={e => edit({ roots: (rec.roots ?? []).map((x,j) => j===i ? {...x,name:e.target.value} : x) })} />
           <button className="link" onClick={() => edit({roots:(rec.roots ?? []).filter((_,j) => j!==i)})}>Remove</button></div>

@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "node --experimental-strip-types --test annotationRecords.test.mjs replay.test.mjs record.test.mjs run.test.mjs lines.test.mjs"
+    "test": "node --experimental-strip-types --test annotationRecords.test.mjs replay.test.mjs record.test.mjs run.test.mjs lines.test.mjs styles.test.mjs"
   },
   "dependencies": {
     "@cornerstonejs/core": "5.28.0",

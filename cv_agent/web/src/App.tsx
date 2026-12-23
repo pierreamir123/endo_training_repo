@@ -5,20 +5,19 @@ import CodeRuns from "./CodeRuns";
 
 const CODE = new Set(["execute", "write_file", "edit_file"]);  // code output is drawn only when the code says so (PLOT lines)
 import { itemBox, plotOf } from "./plot";
-import { answerOutline, flagged, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, getStatus, run, stopRun, paintMask, samMask, select, undoMask, upload, reconcileAnnotations, saveDoctor, type Pt, type Status, type Layer, type Meta, type Step } from "./api";
+import { answerOutline, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, getStatus, run, stopRun, paintMask, samMask, select, undoMask, upload, reconcileAnnotations, saveDoctor, type Pt, type Status, type Layer, type Meta, type Step } from "./api";
 import { history, useRec } from "./store";
 import { closeDraft, forget, isDirty, keep, recall, saveRecord } from "./record";
 import { clearRun, patchRun, receiveRun, useRun, type Phase } from "./state/run";
 import { lines as buildLines, type Source } from "./lines";
 import ToothChart from "./ToothChart";
-import ToolGroup from "./ToolGroup";
 import { ANNOTATION_TOOLS } from "./annotationTools";
 import { agentName, byAgent, findings as buildFindings, frames as buildFrames } from "./frames";
 import { StatusBar, StepList, Strip } from "./Activity";
-import CanvasToolRail from "./workspace/CanvasToolRail";
-import WorkflowStack from "./workspace/WorkflowStack";
-import ModeChooser from "./workspace/ModeChooser";
-import { DoctorPanel, type MaskTool } from "./workspace/DoctorPanel";
+import Icon from "./shell/Icon";
+import Menu from "./shell/Menu";
+import ToolRail from "./shell/ToolRail";
+import { DoctorPanel, type DoctorSection, type MaskTool } from "./workspace/DoctorPanel";
 import FindingsPanel from "./workspace/FindingsPanel";
 import { METHOD_NAMES } from "./methodNames";
 
@@ -34,24 +33,21 @@ function ServerStatus() {
     const t = setInterval(poll, 30000);
     return () => clearInterval(t);
   }, []);
-  if (down) return <div className="status" role="status"><span className="bad">app server not answering</span></div>;
-  if (!s) return <div className="status" role="status">checking servers…</div>;
+  const bad = down ? "App server not answering" : s && !s.docker ? "Docker stopped" : s && !s.llm ? "No agent model" : "";
   return (
-    <div className="status" role="status">
-      <span className={s.docker ? "ok" : "bad"}>Docker {s.docker ? "running" : "stopped"}</span>
-      <span className={s.llm ? "ok" : "bad"} title="the endodontist agent's model, set by REVIEW_MODEL in .env">Endodontist {s.llm || "not set"}</span>
-      <span className={s.gemini ? "ok" : "idle"} title="Gemini sees public dataset images, and a patient case only when you tick the consent box for it">Gemini {s.gemini ? "key set" : "no key"}</span>
-    </div>
+    <Menu className="ghost" name="Server status" label={<><i className={`dot ${bad ? "bad" : s ? "ok" : ""}`} aria-hidden="true" /><span role="status">{bad || (s ? "Servers ready" : "Checking servers")}</span></>}>
+      {down || !s ? <p>{down ? "Start the app server again, then reload this page." : "Checking servers"}</p> : <dl className="keys">
+        <dt>Docker</dt><dd>{s.docker ? "running" : "stopped: start Docker Desktop to analyse"}</dd>
+        <dt>Agent model</dt><dd>{s.llm || "not set (REVIEW_MODEL in .env)"}</dd>
+        <dt>Gemini</dt><dd>{s.gemini ? "key set. It sees a patient case only when you tick the consent box for it" : "no key"}</dd>
+      </dl>}
+    </Menu>
   );
 }
 
 export default function App() {
   const { phase, msg, stopping, t0, t1, todos, steps, evs, attempts, images, layers, ghost, edits: aiEdits, stacks, maskCheck, question, final } = useRun();
   const setPhase = (phase: Phase) => patchRun({ phase }), setMsg = (msg: string) => patchRun({ msg });
-  const [mode, setMode] = useState<"analysis" | "annotation" | null>(() => {
-    const saved = sessionStorage.getItem("endo-mode");
-    return new URLSearchParams(location.search).has("case") ? (saved === "annotation" ? "annotation" : "analysis") : null;
-  });
   const [annotationTool, setAnnotationTool] = useState("");
   const [meta, setMeta] = useState<Meta | null>(null);
   const [askOutline, setAskOutline] = useState(false);
@@ -82,17 +78,19 @@ export default function App() {
   const [opacity, setOpacity] = useState(0.65);
   const [maskOpacity, setMaskOpacity] = useState(0.55);
   const [fdi, setFdi] = useState<number | null>(null);
-  const [toothPickerOpen, setToothPickerOpen] = useState(false);
   const [proj, setProj] = useState("straight");
   const [shown, setShown] = useState<number | null>(null); // attempt index on the viewer; null = latest
-  const [tab, setTab] = useState<"agent" | "findings" | "doctor">(() => sessionStorage.getItem("endo-mode") === "annotation" ? "doctor" : "agent");
+  const [tab, setTab] = useState<"agent" | "findings" | "doctor">("agent");
+  const [section, setSection] = useState<DoctorSection>("canals"); // part of the Dentist panel
+  const [timeline, setTimeline] = useState(false);                  // the filmstrip is open
+  const [zoom, setZoom] = useState(100);
   const { rec, setRec } = useRec();
   const [savedDoctorValue, setSavedDoctorValue] = useState(JSON.stringify(useRec.getState().rec));
   const allowConfirmedNavigation = useRef(false);
   const [stackSel, setStackSel] = useState<number | null>(null);        // which one is overlaid; null = hidden
   const [sel, setSel] = useState<number | null>(null);                 // step picked in the filmstrip; null = newest
   const [follow, setFollow] = useState(true);                          // camera follows the agent
-  const [cam, setCam] = useState<{ box: number[] | null; key: number } | null>(null);
+  const [cam, setCam] = useState<{ box: number[] | null; key: number; zoom?: number } | null>(null);
   const [hot, setHot] = useState<string | null>(null);                 // step under the pointer or keyboard focus
   const [adjust, setAdjust] = useState(false);                         // dentist drags vertices of the traces
   const [draft, setDraft] = useState<Pt[]>([]);
@@ -116,33 +114,6 @@ export default function App() {
   const setShowCanals = (on: boolean) => setShow((s) => ({ ...s, tracer: on, agent: on }));
   const [focusAnnotationUID, setFocusAnnotationUID] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const maskPopoverRef = useRef<HTMLDetailsElement>(null);
-  const findingsCloseRef = useRef<HTMLButtonElement>(null);
-  const findingsTriggerRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (tab !== "findings") return;
-    findingsCloseRef.current?.focus();
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setTab(mode === "analysis" ? "agent" : "doctor"); event.stopPropagation(); }
-    };
-    window.addEventListener("keydown", closeOnEscape, true);
-    return () => { window.removeEventListener("keydown", closeOnEscape, true); findingsTriggerRef.current?.focus(); };
-  }, [tab, mode]);
-
-  useEffect(() => {
-    const closeOnOutside = (event: PointerEvent) => {
-      const popover = maskPopoverRef.current;
-      if (popover?.open && !popover.contains(event.target as Node)) popover.open = false;
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && maskPopoverRef.current?.open) { maskPopoverRef.current.open = false; event.stopPropagation(); }
-    };
-    document.addEventListener("pointerdown", closeOnOutside);
-    document.addEventListener("keydown", closeOnEscape, true);
-    return () => { document.removeEventListener("pointerdown", closeOnOutside); document.removeEventListener("keydown", closeOnEscape, true); };
-  }, []);
-
   const cycles = useMemo(() => {
     const items: { label: string; code?: string; outcome?: string }[] = [];
     for (const step of steps) {
@@ -275,7 +246,6 @@ export default function App() {
       } else {
         setPhase(c.selection ? "ready" : "select"); setMsg("Case reopened.");
       }
-      if (sessionStorage.getItem("endo-mode") === "annotation" && !c.run) setTab("doctor");
     }).catch(failed);
   }, []);
 
@@ -286,7 +256,7 @@ export default function App() {
   function clearAnalysis() {
     clearRun(); setPins([]);
     setCam(null); setSel(null); setStackSel(null); setShown(null); setPlotHl(null); setHot(null);
-    setTab(mode === "annotation" ? "doctor" : "agent"); setView("xray"); setSegFile("auto"); setOverlay("auto"); setConsent(false);
+    setTab((t) => (t === "doctor" ? t : "agent")); setView("xray"); setSegFile("auto"); setOverlay("auto"); setConsent(false);
   }
 
   async function onFile(f: File | undefined) {
@@ -340,7 +310,7 @@ export default function App() {
 
   async function start(mode: "agent" | "quick") {
     if (!meta) return;
-    clearAnalysis();
+    clearAnalysis(); setTab("agent"); setDrawing(false); setAdjust(false);
     patchRun({ phase: "running", t0: Date.now(), msg: mode === "agent" ? "Agent is searching for every canal…" : "Tracing with all methods…" });
     try {
       await run(meta.id, { mode, ask_outline: mode === "agent" && askOutline, fdi, projection: proj, gemini_consent: consent && !meta.public }, receive);
@@ -374,6 +344,7 @@ export default function App() {
       setShown(null); setSel(null); setView("xray"); setStackSel(null); setPlotHl(null);
     }
     else if (e.type === "final" && e.result) {
+      setStackSel(null);
       if (e.result.verification_notes) { setSel(null); setShown(null); setTab("findings"); }
       else if (e.result.mask_review?.status !== "unresolved" && e.result.mask_review?.source !== "markup") setTab("findings");
     }
@@ -392,6 +363,14 @@ export default function App() {
     setCam({ box: p && item != null ? itemBox(p, item) : null, key: Date.now() });
   }
 
+  function toggleDraw() {
+    if (drawing) { setRec(closeDraft(rec, draft)); setDraft([]); setDrawing(false); return; }
+    setAnnotationTool(""); setAdjust(false); setDrawing(true); setView("xray"); setTab("doctor"); setSection("canals");
+  }
+  const drawKey = useRef(toggleDraw);
+  drawKey.current = toggleDraw;
+  const canDraw = !!meta && !locked && !question;
+
   function pickStep(i: number) { setPlotHl(null); setTab("agent"); setSel(i); setShown(null); setView("xray"); setCam({ box: frames[i]?.box ?? null, key: Date.now() }); }
   const followKey = cur ? `${cur.id}|${cur.box?.join()}|${sel}` : "";
   useEffect(() => {
@@ -402,26 +381,54 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!mode || !meta || drawing || region || question || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY)$/.test(target?.tagName ?? "") || target?.closest("[role='dialog']")) return;
-      if (e.key.toLowerCase() === "v") { setAnnotationTool(""); return; }
+      if (!meta || region || question || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? "") || target?.closest("[role='dialog']")) return;
+      if (e.key.toLowerCase() === "d" && canDraw) { drawKey.current(); return; }
+      if (drawing) return;
+      if (e.key.toLowerCase() === "v") { setAnnotationTool(""); setAdjust(false); return; }
       const item = ANNOTATION_TOOLS.find(x => x.shortcut?.toLowerCase() === e.key.toLowerCase());
       if (!item || (item.calibrated && !meta.mm_per_px)) return;
       e.preventDefault(); setAnnotationTool(current => current === item.tool.toolName ? "" : item.tool.toolName); setView("xray"); setAdjust(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode, meta, drawing, region, question]);
+  }, [meta, drawing, region, question, canDraw]);
 
-  if (!mode) return <ModeChooser onChoose={next => { sessionStorage.setItem("endo-mode", next); setMode(next); setTab(next === "analysis" ? "agent" : "doctor"); }} />;
+  const status = drawing ? "Click along the canal from orifice to apex, then press Finish (D)."
+    : phase === "select" ? `Click a tooth on the X-ray. ${msg}` : msg || (phase === "ready" ? "Ready to analyse" : meta ? "Select a tooth" : "Open an X-ray to start");
+  const sourceSwitches = (
+    <div className="switches" role="group" aria-label="Whose lines are shown">
+        {SOURCES.map(([source, name]) => {
+          const n = lines.filter((l) => l.source === source).length;
+          return n > 0 && <button key={source} className={show[source] ? "on" : ""} aria-pressed={show[source]} title={`${show[source] ? "Hide" : "Show"} these lines`}
+            onClick={() => setShow((s) => ({ ...s, [source]: !s[source] }))}><i className={`src ${source}`} aria-hidden="true" />{name} {n}</button>;
+        })}
+    </div>
+  );
   return (
     <div className="app">
-      <header>
-        <div className="brand"><span className="dot" />Endo<b>Canal</b> agent</div>
-        <div className="case">{meta ? `${meta.width}×${meta.height}px · ${meta.mm_per_px ? `${meta.mm_per_px} mm/px` : "no pixel spacing"}` : "No study loaded"}</div>
-        <button className="ghost" disabled={busy || phase === "running" || drawing || region || question !== null} onClick={() => {
-          const next = mode === "analysis" ? "annotation" : "analysis";
-          sessionStorage.setItem("endo-mode", next); setMode(next); setTab(next === "analysis" ? "agent" : "doctor"); setAnnotationTool("");
-        }}>Switch to {mode === "analysis" ? "annotation" : "analysis"}</button>
+      <header className="topbar">
+        <div className="brand"><i className="dot" aria-hidden="true" /><span>Endo Canal</span></div>
+        <select className="history" aria-label="Case history" value="" onFocus={refreshHistory}
+          disabled={busy || phase === "uploading"} onChange={e => openHistoryCase(e.target.value)}>
+          <option value="" disabled>{archived ? "Archived" : "History"} {meta?.id.split("-")[0]}</option>
+          {entries.map(x => <option key={x.id} value={x.id}>
+            {new Date(x.started).toLocaleString()} / {x.id.split("-")[0]} / {x.mode}{x.id.includes("-") ? " (archive)" : ""}
+          </option>)}
+        </select>
+        <button className="ghost" disabled={busy || phase === "running" || phase === "uploading"} onClick={() => fileRef.current?.click()}><Icon name="open" />Open X-ray</button>
+        <input ref={fileRef} type="file" accept=".dcm,.jpg,.jpeg,.png" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+        {meta && <>
+          <Menu className="ghost" name={fdi ? `Tooth ${fdi}, change number` : "Choose tooth number"} label={fdi ? `Tooth ${fdi}` : "Tooth number"} disabled={locked}>
+            {(close) => <>
+              <ToothChart value={fdi} onChange={(n) => { setFdi(n); if (n) close(); }} disabled={!picked.length || locked} />
+              <label className="check"><input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} />Each click adds or removes a piece of the tooth{picked.length > 1 ? ` (${picked.length} joined)` : ""}</label>
+            </>}
+          </Menu>
+          <select aria-label="Projection" title="Projection of the X-ray" value={proj} disabled={!picked.length || locked} onChange={(e) => setProj(e.target.value)}>
+            <option value="straight">Straight</option><option value="mesial">Mesial shift</option><option value="distal">Distal shift</option>
+          </select>
+        </>}
+        <span className="space" />
         {meta && !archived && <div className="savebar">
           <span role={save.state === "error" ? "alert" : "status"} className={save.state === "error" ? "save-error" : doctorDirty ? "unsaved" : "sent"}>
             {save.state === "saving" ? "Saving…" : save.state === "error" ? `Not saved: ${save.text}` : doctorDirty ? (save.state === "idle" && save.text) || "Unsaved changes" : save.state === "saved" ? save.text : ""}
@@ -431,57 +438,65 @@ export default function App() {
             {save.state === "error" ? "Retry save" : "Save"}</button>
         </div>}
         <ServerStatus />
-        <select className="history" aria-label="Case history" value="" onFocus={refreshHistory}
-          disabled={busy || phase === "uploading"} onChange={e => openHistoryCase(e.target.value)}>
-          <option value="" disabled>{archived ? "Archived" : "History"} {meta?.id.split("-")[0]}</option>
-          {entries.map(x => <option key={x.id} value={x.id}>
-            {new Date(x.started).toLocaleString()} / {x.id.split("-")[0]} / {x.mode}{x.id.includes("-") ? " (archive)" : ""}
-          </option>)}
-        </select>
-        <button className="ghost" disabled={busy || phase === "running" || phase === "uploading"} onClick={() => fileRef.current?.click()}>Open X-ray</button>
-        <input ref={fileRef} type="file" accept=".dcm,.jpg,.jpeg,.png" hidden onChange={(e) => onFile(e.target.files?.[0])} />
       </header>
 
-      <main>
-        <div className="stagewrap">
-        <StatusBar frames={frames} todos={todos} running={phase === "running"} t0={t0} t1={t1} follow={follow} setFollow={setFollow} bounded={steps.some(s => s.title === "Orchestrator budget")}
-          hint={phase === "done" ? (result?.verification_notes ? "Verification checklist ready" : result?.review_status === "reviewed" ? "Review complete" : result?.review_status === "flagged" ? `Check ${flagged(result)}` : "Trace only / review incomplete") : phase === "error" ? "Stopped" : phase === "ready" ? "Ready to analyse" : phase === "uploading" ? "Reading the X-ray" : meta ? "Select a tooth" : "Open an X-ray to start"} />
-        <section className="stage"
-          onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
-          {meta && (
-            <div className="viewtabs">
-              <button className={view === "xray" || !tabImg ? "on" : ""} onClick={() => setView("xray")}>X-ray</button>
-              {!question && tabs.map((t) => (
-                <button key={t.name} className={view === t.name ? "on" : ""} onClick={() => setView(t.name)} title={t.caption}>{METHOD_NAMES[t.name] ?? t.name}</button>
-              ))}
-              {tabs.length > 0 && <span className="att">attempt {shownAttempt}</span>}
-            </div>
-          )}
-          {meta ? (
-            <div className="stagebody">
-              {result && <div className="findings-trigger-anchor">
-                <button ref={findingsTriggerRef} type="button" className="canvas-top-button findings-trigger" aria-haspopup="dialog" aria-expanded={tab === "findings"} onClick={() => setTab(tab === "findings" ? (mode === "analysis" ? "agent" : "doctor") : "findings")}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5h16v15H4zM8 8h8M8 12h5M8 16h2M16.2 15.3l1.4 1.4 2.6-2.9" /><circle cx="17.3" cy="16" r="4.1" /></svg>
-                  <span>Findings</span><b>{result.canal_count}</b>
-                </button>
-              </div>}
-              <div className="tooth-picker-anchor">
-                <button type="button" className="canvas-top-button" aria-haspopup="dialog" aria-expanded={toothPickerOpen} disabled={!picked.length || locked} onClick={() => setToothPickerOpen(v => !v)}>
-                  {fdi ? `Tooth ${fdi} ▾` : "Tooth number ▾"}
-                </button>
-                {toothPickerOpen && <div className="tooth-picker-popover" role="dialog" aria-label="Choose tooth number" onKeyDown={e => { if (e.key === "Escape") setToothPickerOpen(false); }}>
-                  <button className="tooth-picker-close" type="button" aria-label="Close tooth picker" onClick={() => setToothPickerOpen(false)}>×</button>
-                  <ToothChart value={fdi} onChange={n => setFdi(n)} disabled={!picked.length || locked} />
-                  <div className="seg3 tooth-projection" aria-label="Projection">
-                    {["straight", "mesial", "distal"].map(p => <button key={p} type="button" disabled={locked} aria-pressed={proj === p} className={proj === p ? "on" : ""} onClick={() => setProj(p)}>{p}</button>)}
-                  </div>
-                  <button type="button" className="primary tooth-picker-done" onClick={() => setToothPickerOpen(false)}>Done</button>
-                </div>}
+      <main className="shell">
+        {meta && !question && <ToolRail active={annotationTool} drawing={drawing} adjust={adjust} region={region} calibrated={!!meta.mm_per_px} canDraw={canDraw} canAdjust={!!result?.canals.length}
+          onSelect={(name) => { setAnnotationTool(name); setAdjust(false); if (name) setView("xray"); }}
+          onDraw={toggleDraw}
+          onAdjust={() => { setAnnotationTool(""); setAdjust(!adjust); setView("xray"); setTab("doctor"); setSection("canals"); }}
+          onMask={() => { setAnnotationTool(""); setAdjust(false); setView("xray"); setTab("doctor"); setSection("mask"); }} />}
+        <section className="stage" aria-label="X-ray" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
+          {meta ? <>
+            <div className="toolbar">
+              <select aria-label="View" title="X-ray or one of the filter images of this attempt" value={tabImg ? view : "xray"} disabled={!!question} onChange={(e) => setView(e.target.value)}>
+                <option value="xray">X-ray</option>
+                {tabs.length > 0 && <optgroup label={`Filter images, attempt ${shownAttempt}`}>{tabs.map((t) => <option key={t.name} value={t.name}>{METHOD_NAMES[t.name] ?? t.name}</option>)}</optgroup>}
+              </select>
+              <Menu className="ghost" title="What is drawn over the X-ray" label={<><Icon name="layers" />Layers</>}>
+                {lines.length > 0 && <><h3>Lines</h3>{sourceSwitches}</>}
+                <h3>Segmentation</h3>
+                <label className="check"><input type="checkbox" checked={showSeg} onChange={(e) => setShowSeg(e.target.checked)} />Show the segmentation</label>
+                <label className="field">Mask
+                  <select value={source} disabled={region || !showSeg} onChange={(e) => { setSegFile(e.target.value); if (e.target.value === "diff") setStackSel(null); }}
+                    title="refined = model + GMM fusion (used for analysis); changes: green = became pulp, red = lost pulp, yellow = other">
+                    <option value="mask.png">{original ? "Original mask" : edits ? "Doctor mask" : "Refined mask"}</option>
+                    <option value="mask_model.png">model only</option>
+                    <option value="mask_changes.png">changes</option>
+                    {(result?.ai_mask || corrected) && <option value="mask_ai.png">{audit?.source === "markup" ? "Marked draft" : "AI correction"}</option>}
+                    {corrected && <option value="diff">Mask changes</option>}
+                  </select>
+                </label>
+                <label className="field">Mask opacity <input type="range" min="0.1" max="1" step="0.05" value={maskOpacity} disabled={!showSeg} onChange={(e) => setMaskOpacity(+e.target.value)} /></label>
+                {attLayers.length > 0 && <>
+                  <h3>Filter overlay</h3>
+                  <label className="field">Overlay
+                    <select value={overlay === "auto" ? attLayers[0].name : overlay} title={layer?.caption} onChange={(e) => setOverlay(e.target.value)}>
+                      <option value="none">None</option>
+                      {attLayers.map((l) => <option key={l.name} value={l.name}>{METHOD_NAMES[l.name] ?? l.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="field">Overlay opacity <input type="range" min={0.1} max={1} step={0.05} value={opacity} disabled={!layer} onChange={(e) => setOpacity(+e.target.value)} /></label>
+                </>}
+                {result && <>
+                  <h3>Legend</h3>
+                  <ul className="legend">
+                    <li><i className="flag" />Flagged: the agents did not accept it</li><li><i className="cand" />Candidate, not counted</li><li><i className="fbk" />Fast break: the canal fades out</li>
+                    {result.canals.some((c) => c.paired) && <li><i className="two" />Possible 2 canals</li>}
+                    <li><b style={{ background: PLASMA_CSS }} />Canal probability, 0 to 1</li>
+                  </ul>
+                </>}
+              </Menu>
+              <span className="space" />
+              <span className="size">{meta.width} × {meta.height} px, {meta.mm_per_px ? `${meta.mm_per_px} mm/px` : "no pixel size"}</span>
+              <div className="zoom" role="group" aria-label="Zoom">
+                <button className="ghost" aria-label="Zoom out" disabled={!!tabImg} onClick={() => { setFollow(false); setCam({ box: null, key: Date.now(), zoom: 0.8 }); }}><Icon name="minus" /></button>
+                <output aria-label="Zoom level">{zoom}%</output>
+                <button className="ghost" aria-label="Zoom in" disabled={!!tabImg} onClick={() => { setFollow(false); setCam({ box: null, key: Date.now(), zoom: 1.25 }); }}><Icon name="plus" /></button>
+                <button className="ghost" title="Show the whole X-ray" disabled={!!tabImg} onClick={() => { setFollow(false); setCam({ box: null, key: Date.now() }); }}><Icon name="fit" />Fit</button>
               </div>
-              {!question && <CanvasToolRail active={annotationTool} calibrated={!!meta.mm_per_px} disabled={drawing || region} onSelect={name => {
-                setAnnotationTool(name);
-                if (name) { setView("xray"); setAdjust(false); }
-              }} />}
+            </div>
+            <div className="canvas">
               <Viewer meta={meta} selected={picked} outlines={contours?.outlines ?? outlines} pulp={contours?.pulp ?? pulp} lines={lines.filter((l) => show[l.source])} result={show.tracer ? result : null} showSeg={showSeg} maskOpacity={maskOpacity} segFile={segUrl} showCanals={showCanals}
                 annotationTool={!question && !drawing && !region && !adjust ? annotationTool : ""}
                 savedAnnotations={rec.annotations ?? []} focusAnnotationUID={focusAnnotationUID}
@@ -491,12 +506,12 @@ export default function App() {
                   useRec.getState().setRec({ ...current, annotations: reconcileAnnotations(annotations, current.annotations).map(item => ({ ...item, tooth: item.tooth ?? tooth })) });
                 }}
                 stack={stackSel != null ? stacks[stackSel] : null} layer={layer} opacity={question && overlay === "apex" ? 1 : opacity} onPick={(id, mod) => onPick(id, mod || multi)}
-                cam={cam} onUserCamera={() => setFollow(false)}
+                cam={cam} onZoom={setZoom} onUserCamera={() => setFollow(false)}
                 focus={onFindings ? (fsel?.box ? { box: fsel.box, label: fsel.title } : null) : focused}
-                marks={onFindings ? (showCanals ? found : []) : frames.slice(0, sel != null ? sel + 1 : undefined)}
+                marks={onFindings ? (showCanals ? found : []) : sel != null ? frames.slice(0, sel + 1) : []}
                 hot={hot ?? (onFindings ? fid : phase === "running" || sel != null ? cur?.id ?? null : null)}
                 onMark={(id) => (onFindings ? pickFinding(id) : pickStep(frames.findIndex((f) => f.id === id)))}
-                plot={meta && cur?.res && !onFindings ? plotOf(cur.res.text, meta.width, meta.height, CODE.has(cur.call.tool)) : null} plotHl={plotHl}
+                plot={meta && cur?.res && !onFindings && (phase === "running" || sel != null) ? plotOf(cur.res.text, meta.width, meta.height, CODE.has(cur.call.tool)) : null} plotHl={plotHl}
                 live={sel != null || onFindings ? undefined : { ghost, flash: aiEdits.length ? aiEdits.at(-1)! : null }}
                 handles={adjust && tab === "doctor" && result ? result.canals.map((c) => ({ id: c.id, points: rec.traces.find((t) => t.label === c.id)?.points ?? c.centreline })) : undefined}
                 onTraceEdit={(id, path) => {
@@ -520,216 +535,138 @@ export default function App() {
                   if (!sending && seconds > 0 && p[0]>=0 && p[1]>=0 && p[0]<meta.width && p[1]<meta.height)
                     setPins(prev => prev.length < 12 ? [...prev, {x:p[0], y:p[1], kind:pinKind}] : prev);
                 }} />
-              {!onFindings && <Bubbles frames={frames} running={phase === "running"} />}
               {tabImg && (
                 <figure className="maptab">
                   <img src={tabImg.url} alt={tabImg.caption} />
                   <figcaption>{tabImg.caption}</figcaption>
                 </figure>
               )}
-              {tab === "findings" && result && meta && <div className="findings-popup-layer" onMouseDown={e => { if (e.target === e.currentTarget) setTab(mode === "analysis" ? "agent" : "doctor"); }}>
-                <section className="findings-popup" role="dialog" aria-modal="true" aria-labelledby="findings-popup-title">
-                  <div className="findings-popup-head">
-                    <div className="findings-popup-title-icon" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M5 4h18v20H5zM9 9h10M9 13h6M9 17h4" /><path d="m17 19 2 2 4-5" /></svg></div>
-                    <div><h2 id="findings-popup-title">Case findings</h2><p>Canal evidence and review details</p></div>
-                    <button ref={findingsCloseRef} type="button" className="findings-popup-close" aria-label="Close findings" onClick={() => setTab(mode === "analysis" ? "agent" : "doctor")}>
-                      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
-                    </button>
-                  </div>
-                  <div className="findings-popup-body"><FindingsPanel lines={lines} traces={rec.traces} r={result} meta={meta} items={found} sel={fid} pick={pickFinding} setHot={setHot} final={final} /></div>
-                </section>
-              </div>}
             </div>
-          ) : (
-            <div className="drop" onClick={() => fileRef.current?.click()}>
-              <div className="big">Drop a periapical X-ray</div>
-              <div>DICOM, JPEG or PNG · Analyse sends preview images to your AI model; quick trace stays on this machine</div>
-            </div>
+          </> : (
+            <button type="button" className="drop" disabled={phase === "uploading"} onClick={() => fileRef.current?.click()}>
+              <b>{phase === "uploading" ? "Reading the X-ray" : "Drop a periapical X-ray here, or click to choose one"}</b>
+              <span>DICOM, JPEG or PNG. Analyse sends preview images to your AI model. Quick trace stays on this computer.</span>
+              {phase === "error" && <span className="err" role="alert">{msg}</span>}
+            </button>
           )}
-          {meta && !tabImg && !question && (
-            <>
-              <div className="hint">{phase === "select" ? "Click a tooth" : msg}</div>
-              <div className="toggles">
-                <ToolGroup label="Selection">
-                <button className={multi ? "on" : ""} onClick={() => setMulti(!multi)} title="On: each click adds or removes a mask (same as shift/ctrl+click)">Multi-select{picked.length > 1 ? ` (${picked.length})` : ""}</button>
-                </ToolGroup>
-                <ToolGroup label="Show">
-                <button className={showSeg ? "on" : ""} onClick={() => setShowSeg(!showSeg)}>Segmentation</button>
-                {showSeg && <details ref={maskPopoverRef} className="mask-popover"><summary aria-label="Mask display and editing options" title="Mask display and editing options">Mask options ⋯</summary>
-                  <div className="mask-popover-panel" role="group" aria-label="Mask display and editing">
-                    <label>Mask source
-                {showSeg && (
-                  <select className="segsrc" value={source} disabled={region} onChange={(e) => { setSegFile(e.target.value); if (e.target.value === "diff") setStackSel(null); }}
-                    title="refined = model + GMM fusion (used for analysis); changes: green = became pulp, red = lost pulp, yellow = other">
-                    <option value="mask.png">{original ? "Original mask" : edits ? "Doctor mask" : "Refined mask"}</option>
-                    <option value="mask_model.png">model only</option>
-                    <option value="mask_changes.png">changes</option>
-                    {(result?.ai_mask || corrected) && <option value="mask_ai.png">{audit?.source === "markup" ? "Marked draft" : "AI correction"}</option>}
-                    {corrected && <option value="diff">Mask changes</option>}
-                  </select>
-                )}
-                    </label>
-                    <label>Opacity <input type="range" min="0.1" max="1" step="0.05" value={maskOpacity} onChange={e => setMaskOpacity(+e.target.value)} aria-label="Mask opacity" /></label>
-                    <button type="button" className="ghost" disabled={locked || busy} onClick={() => setTab("doctor")}>Edit mask</button>
-                    <small>Paint edits and undo controls are in the clinician panel.</small>
-                  </div>
-                </details>}
-                {SOURCES.map(([source, name]) => {
-                  const n = lines.filter((l) => l.source === source).length;
-                  return n > 0 && <button key={source} className={show[source] ? "on" : ""} aria-pressed={show[source]} title={`${show[source] ? "Hide" : "Show"} these lines`}
-                    onClick={() => setShow((s) => ({ ...s, [source]: !s[source] }))}><i className={`src ${source}`} aria-hidden="true" />{name} {n}</button>;
-                })}
-                </ToolGroup>
-                {attLayers.length > 0 && (
-                  <ToolGroup label="Image overlay">
-                  <span className="ovctl" title={layer?.caption ?? "no overlay"}>
-                    <select value={overlay === "auto" ? attLayers[0].name : overlay} onChange={(e) => setOverlay(e.target.value)}>
-                      <option value="none">overlay: none</option>
-                      {attLayers.map((l) => <option key={l.name} value={l.name}>overlay: {METHOD_NAMES[l.name] ?? l.name}</option>)}
-                    </select>
-                    <input type="range" min={0.1} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(+e.target.value)}
-                      disabled={!layer} aria-label="overlay opacity" />
-                  </span>
-                  </ToolGroup>
-                )}
-                <span className="keys">click: select tooth · shift+click: join piece · drag: pan · wheel/right: zoom · shift+drag: window</span>
-              </div>
-              <div className="legend">
-                {lines.some((l) => l.flagged) && <><i className="flag" />not accepted by the agents </>}<i className="cand" />candidate <i className="fbk" />fast break{result?.canals.some((c) => c.paired) && <><i className="two" />possible 2 canals</>}
-                <span className="pbar"><b style={{ background: PLASMA_CSS }} /><small>0</small> canal probability <small>1</small></span>
-              </div>
-            </>
-          )}
-        </section>
         {question && <section className="askmask" aria-label="Mask feedback">
-          <div className="asktop"><strong role="status">Do you see a problem with the mask?</strong>
-            <span>Auto-resume in {seconds}s</span></div>
-          <div className="asktime"><i style={{width: `${seconds/30*100}%`}} /></div>
-          <div className="asktools">
-            <button aria-pressed={pinKind === "missing"} onClick={() => setPinKind("missing")}>+ Missing</button>
-            <button aria-pressed={pinKind === "excess"} onClick={() => setPinKind("excess")}>- Excess</button>
-            <button disabled={!pins.length || sending} onClick={() => setPins(p=>p.slice(0,-1))}>Undo</button>
-            {attLayers.some(l => l.name === "apex") && <button aria-pressed={overlay === "apex"}
-              onClick={() => setOverlay(v=>v === "apex" ? "none" : "apex")}>
-              {overlay === "apex" ? "Original X-ray" : "Apex filter"}</button>}
-            <button aria-pressed={showSeg} onClick={() => setShowSeg(v=>!v)}>{showSeg ? "Hide mask" : "Show mask"}</button>
-            <button aria-pressed={showCanals} onClick={() => setShowCanals(!showCanals)}>{showCanals ? "Hide canals" : "Show canals"}</button>
-          </div>
-          <div className="askfoot">
-            <span>{answerError || (pins.length === 12 ? "12 pins added. Undo to replace a pin." : "Choose a tool and click the X-ray. The agent draws the correction.")}</span>
-            <button disabled={sending || !seconds} onClick={() => respond("skip")}>{pins.length ? "Discard & skip" : "Skip"}</button>
-            <button className="primary" disabled={sending || !seconds} onClick={() => respond(pins.length ? "marked" : "clear")}>
-              {sending ? "Resuming..." : pins.length ? `Send ${pins.length} & resume` : "Looks good"}</button>
-          </div>
-        </section>}
-        {meta && !question && <Strip frames={frames} cur={cur} meta={meta} attempts={attempts} running={phase === "running"} sel={sel} setSel={setSel} pick={pickStep} setHot={setHot} steps={steps} />}
-        </div>
-
-        <aside>
-          <WorkflowStack hasCase={!!meta} selectedToothCount={picked.length} running={phase === "running"} result={result} reviewStatus={result?.review_status}
-            mode={mode} annotationCount={rec.annotations?.length ?? 0} traceCount={rec.traces.length} dirty={doctorDirty}
-            onOpenCase={() => fileRef.current?.click()} onSelectTooth={() => setView("xray")}
-            onWork={() => setTab(mode === "analysis" ? "agent" : "doctor")} onReview={() => setTab("findings")}
-            onSave={() => doctorDirty ? saveNow() : setTab("doctor")} />
-          <div className="setup">
-            {mode === "analysis" && <><label className="askoption" title="Pause once on the X-ray for up to 30 seconds">
-              <input type="checkbox" checked={askOutline} disabled={locked} onChange={e=>setAskOutline(e.target.checked)} />
-              Ask on canvas
-            </label>
-            <button className="primary" disabled={!canRun} onClick={() => start("agent")}>
-              {phase === "running" ? <span className="spin" /> : null}Analyse
-            </button>
-            {phase === "running" && <button className="stop" disabled={stopping} onClick={stop} title="End the analysis after the agent's current step; the traces so far are kept">{stopping ? "Stopping…" : "Stop"}</button>}
-            <button className="link" disabled={!canRun} onClick={() => start("quick")} title="Recompute canals from the selected base mask in a new run, using all local filters">{result ? "Redraw traces" : "Quick trace"}</button>
-            </>}
-          </div>
-          {mode === "analysis" && meta && !archived && !meta.public && (
-            <label className="consent">
-              <input type="checkbox" checked={consent} disabled={phase === "running"} onChange={(e) => setConsent(e.target.checked)} />
-              <span>Send a crop of this tooth to Google Gemini for a second opinion on this case. Google's free tier may keep and review it and is not cleared for clinical use. Off = Gemini sees nothing.</span>
-            </label>
-          )}
-
-          <div className="tabs">
-            <button className={tab === "agent" ? "on" : ""} onClick={() => setTab("agent")}>Agent {phase === "running" && <span className="live">live</span>}</button>
-            <button className={tab === "findings" ? "on" : ""} onClick={() => setTab("findings")} disabled={!result}>
-              <svg className="findings-tab-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3.5h14v13H3zM6 7h8M6 10h5M6 13h3" /><circle cx="15" cy="13" r="2.3" /></svg>
-              Findings
-            </button>
-            <button className={tab === "doctor" ? "on" : ""} onClick={() => setTab("doctor")} disabled={!meta || locked}>Doctor</button>
-          </div>
-
-          {cycles.length > 0 && tab !== "doctor" && <section className="maskcheck">
-            <strong>Mask correction ? {cycles.length} {cycles.length === 1 ? "cycle" : "cycles"}</strong>
-            {cycles.map((cycle, i) => <details key={i}>
-              <summary>{i+1}. {cycle.outcome ?? (phase === "running" ? cycle.label : "No result recorded")}</summary>
-              <div>{cycle.label}</div>
-              {cycle.code && <pre style={{whiteSpace:"pre-wrap", overflowWrap:"anywhere", maxHeight:220, overflow:"auto"}}>{cycle.code}</pre>}
-            </details>)}
-            {final?.result?.verification_notes && <button className="link" onClick={() => {
-              setShown(null); setSel(null); setTab("findings");
-            }}>View provisional findings</button>}
+            <div className="asktop"><strong role="status">Do you see a problem with the mask?</strong>
+              <span>Auto-resume in {seconds}s</span></div>
+            <div className="asktime"><i style={{width: `${seconds/30*100}%`}} /></div>
+            <div className="asktools">
+              <button aria-pressed={pinKind === "missing"} onClick={() => setPinKind("missing")}>+ Missing</button>
+              <button aria-pressed={pinKind === "excess"} onClick={() => setPinKind("excess")}>- Excess</button>
+              <button disabled={!pins.length || sending} onClick={() => setPins(p=>p.slice(0,-1))}>Undo</button>
+              {attLayers.some(l => l.name === "apex") && <button aria-pressed={overlay === "apex"}
+                onClick={() => setOverlay(v=>v === "apex" ? "none" : "apex")}>
+                {overlay === "apex" ? "Original X-ray" : "Apex filter"}</button>}
+              <button aria-pressed={showSeg} onClick={() => setShowSeg(v=>!v)}>{showSeg ? "Hide mask" : "Show mask"}</button>
+              <button aria-pressed={showCanals} onClick={() => setShowCanals(!showCanals)}>{showCanals ? "Hide canals" : "Show canals"}</button>
+            </div>
+            <div className="askfoot">
+              <span>{answerError || (pins.length === 12 ? "12 pins added. Undo to replace a pin." : "Choose a tool and click the X-ray. The agent draws the correction.")}</span>
+              <button disabled={sending || !seconds} onClick={() => respond("skip")}>{pins.length ? "Discard & skip" : "Skip"}</button>
+              <button className="primary" disabled={sending || !seconds} onClick={() => respond(pins.length ? "marked" : "clear")}>
+                {sending ? "Resuming..." : pins.length ? `Send ${pins.length} & resume` : "Looks good"}</button>
+            </div>
           </section>}
-          {!audit && final?.result && !final.result.ai_mask && tab !== "doctor" && (
-            <div className="maskcheck">Original segmentation displayed. No AI mask change recorded for this run.</div>
-          )}
-          {audit && tab !== "doctor" && (
-            <section className="maskcheck" data-state={audit.status} aria-label="Segmentation review">
-              <strong aria-live="polite">Segmentation / {({ checking: "checking root outlines", corrected: "corrected and retraced",
-                unchanged: "checked, unchanged", unresolved: audit.partial ? "partially corrected" : "uncertain margins" })[audit.status]}</strong>
-              {audit.message && <div>{audit.message}</div>}
-              {audit.draft_url && <div>
-                <a href={audit.draft_url} target="_blank" rel="noreferrer">View proposed mask changes</a>
-                <div>Draft only. Green shows additions and red shows removals. Traces use the original mask.</div>
-              </div>}
-              {latestMask && <div className="maskcompare">
-                {([["mask.png", "Before"], ["mask_ai.png", "After"], ["diff", "Changes"]] as const).map(([key, label]) =>
-                  <button key={key} aria-pressed={showSeg && source === key} onClick={() => compareMask(key)}>{label}</button>)}
-                <span>+{latestMask.added} px</span><span>-{latestMask.removed} px</span>
-              </div>}
-              {audit.roots.map(r => <details key={r.root}>
-                <summary>Root {r.root} / {r.action}{r.change && (audit.status === "corrected" || audit.partial) ? " / " + r.change : ""}</summary>
-                {r.gap != null && <div>Film-only tip estimate / {r.gap} px outside the original mask</div>}
-                {r.evidence && r.evidence !== r.reason && <div>{r.evidence}</div>}
-                <div>{r.reason}</div>
-                {r.automatic_url && <a href={r.automatic_url} target="_blank" rel="noreferrer">
-                  <img style={{width: "100%"}} src={r.automatic_url} alt={`Root ${r.root} automatic alternative`} />
-                  Additional automatic proposal in green
-                </a>}
-                {r.refined_url && <a href={r.refined_url} target="_blank" rel="noreferrer">
-                  <img style={{width: "100%"}} src={r.refined_url} alt={`Root ${r.root} code proposal`} />
-                  Agent code proposed {r.refined_pixels} green pixels for review.
-                </a>}
-                {r.flood && <div>Flood fill / {r.flood}</div>}
-                {r.flood_url && <a href={r.flood_url} target="_blank" rel="noreferrer">
-                  <img style={{width: "100%"}} src={r.flood_url} alt={`Root ${r.root} flood fill proposal`} />
-                  Green shows the proposal. Cyan shows the original outline.
-                </a>}
-                {r.outline_url && <button className="link" onClick={() => {
-                  setView("xray"); setSegFile("auto"); setShowSeg(false); setStackSel(null);
-                  setOverlay(`Root ${r.root} outline`); setCam({ box: r.box, key: Date.now() });
-                }}>Show outline filter on X-ray</button>}
-                {r.map_url && <div>
-                  <a href={r.map_url} target="_blank" rel="noreferrer">
-                    <img style={{width: "100%"}} src={r.map_url} alt={`Root ${r.root} deformation and filter maps`} />
-                    Open deformation and filter maps
-                  </a>
-                  {r.outline_url && <div>Bright arcs show edges near the original outline. Gaps are inconclusive.</div>}
-                  <div>Cyan shows the original outline. Yellow arrows suggest shifts toward nearby edges.</div>
-                </div>}
-                <button className="link" onClick={() => { setView("xray"); setCam({ box: r.box, key: Date.now() }); }}>Zoom to tip</button>
-              </details>)}
+        </section>
 
-            </section>
-          )}
-          {tab === "agent" ? (
+        <aside className="panel">
+          <div className="tabs" role="tablist" aria-label="Panels">
+            {([["findings", "Canals", !result], ["agent", "Agent", false], ["doctor", "Dentist", !meta || locked]] as const).map(([id, name, off]) => (
+              <button key={id} role="tab" aria-selected={tab === id} aria-controls="panel" className={tab === id ? "on" : ""} disabled={off} onClick={() => setTab(id)}>
+                {name}{id === "findings" && result ? ` (${result.canal_count})` : ""}{id === "agent" && phase === "running" && <span className="live">live</span>}</button>
+            ))}
+          </div>
+          <div className="panelbody" id="panel" role="tabpanel">
+          {tab === "findings" && result && meta ? <>
+            {lines.length > 0 && sourceSwitches}
+            <FindingsPanel lines={lines} traces={rec.traces} r={result} meta={meta} items={found} sel={fid} pick={pickFinding} setHot={setHot} final={final} />
+          </> : tab === "doctor" && meta ? (
+            <DoctorPanel key={meta.id} rec={rec} setRec={setRec} section={section} setSection={setSection} onFocusAnnotation={uid => { setFocusAnnotationUID(uid); setView("xray"); }} draft={draft} setDraft={setDraft} drawing={drawing} setDrawing={setDrawing} mask={mask} adjust={adjust} setAdjust={setAdjust} tool={annotationTool} setTool={(name) => { setAnnotationTool(name); if (name) { setView("xray"); setAdjust(false); } }} calibrated={!!meta.mm_per_px} />
+          ) : (
             <div className="feed">
+              {meta && <div className="setup">
+                <button className="primary" disabled={!canRun} onClick={() => start("agent")}>{phase === "running" && <span className="spin" />}Analyse</button>
+                <button className="ghost" disabled={!canRun} onClick={() => start("quick")} title="Trace again from the selected mask with all local filters. No AI model is used.">{result ? "Redraw traces" : "Quick trace"}</button>
+                <label className="check" title="Pause once on the X-ray for up to 30 seconds"><input type="checkbox" checked={askOutline} disabled={locked} onChange={(e) => setAskOutline(e.target.checked)} />Ask me about the mask during the analysis</label>
+              </div>}
+          {meta && !archived && !meta.public && (
+                <label className="consent">
+                  <input type="checkbox" checked={consent} disabled={phase === "running"} onChange={(e) => setConsent(e.target.checked)} />
+                  <span>Send a crop of this tooth to Google Gemini for a second opinion on this case. Google's free tier may keep and review it and is not cleared for clinical use. Off = Gemini sees nothing.</span>
+                </label>
+              )}
+          {cycles.length > 0 && <section className="maskcheck">
+                <strong>Mask correction ? {cycles.length} {cycles.length === 1 ? "cycle" : "cycles"}</strong>
+                {cycles.map((cycle, i) => <details key={i}>
+                  <summary>{i+1}. {cycle.outcome ?? (phase === "running" ? cycle.label : "No result recorded")}</summary>
+                  <div>{cycle.label}</div>
+                  {cycle.code && <pre style={{whiteSpace:"pre-wrap", overflowWrap:"anywhere", maxHeight:220, overflow:"auto"}}>{cycle.code}</pre>}
+                </details>)}
+                {final?.result?.verification_notes && <button className="link" onClick={() => {
+                  setShown(null); setSel(null); setTab("findings");
+                }}>View provisional findings</button>}
+              </section>}
+              {!audit && final?.result && !final.result.ai_mask && (
+                <div className="maskcheck">Original segmentation displayed. No AI mask change recorded for this run.</div>
+              )}
+              {audit && (
+                <section className="maskcheck" data-state={audit.status} aria-label="Segmentation review">
+                  <strong aria-live="polite">Segmentation / {({ checking: "checking root outlines", corrected: "corrected and retraced",
+                    unchanged: "checked, unchanged", unresolved: audit.partial ? "partially corrected" : "uncertain margins" })[audit.status]}</strong>
+                  {audit.message && <div>{audit.message}</div>}
+                  {audit.draft_url && <div>
+                    <a href={audit.draft_url} target="_blank" rel="noreferrer">View proposed mask changes</a>
+                    <div>Draft only. Green shows additions and red shows removals. Traces use the original mask.</div>
+                  </div>}
+                  {latestMask && <div className="maskcompare">
+                    {([["mask.png", "Before"], ["mask_ai.png", "After"], ["diff", "Changes"]] as const).map(([key, label]) =>
+                      <button key={key} aria-pressed={showSeg && source === key} onClick={() => compareMask(key)}>{label}</button>)}
+                    <span>+{latestMask.added} px</span><span>-{latestMask.removed} px</span>
+                  </div>}
+                  {audit.roots.map(r => <details key={r.root}>
+                    <summary>Root {r.root} / {r.action}{r.change && (audit.status === "corrected" || audit.partial) ? " / " + r.change : ""}</summary>
+                    {r.gap != null && <div>Film-only tip estimate / {r.gap} px outside the original mask</div>}
+                    {r.evidence && r.evidence !== r.reason && <div>{r.evidence}</div>}
+                    <div>{r.reason}</div>
+                    {r.automatic_url && <a href={r.automatic_url} target="_blank" rel="noreferrer">
+                      <img style={{width: "100%"}} src={r.automatic_url} alt={`Root ${r.root} automatic alternative`} />
+                      Additional automatic proposal in green
+                    </a>}
+                    {r.refined_url && <a href={r.refined_url} target="_blank" rel="noreferrer">
+                      <img style={{width: "100%"}} src={r.refined_url} alt={`Root ${r.root} code proposal`} />
+                      Agent code proposed {r.refined_pixels} green pixels for review.
+                    </a>}
+                    {r.flood && <div>Flood fill / {r.flood}</div>}
+                    {r.flood_url && <a href={r.flood_url} target="_blank" rel="noreferrer">
+                      <img style={{width: "100%"}} src={r.flood_url} alt={`Root ${r.root} flood fill proposal`} />
+                      Green shows the proposal. Cyan shows the original outline.
+                    </a>}
+                    {r.outline_url && <button className="link" onClick={() => {
+                      setView("xray"); setSegFile("auto"); setShowSeg(false); setStackSel(null);
+                      setOverlay(`Root ${r.root} outline`); setCam({ box: r.box, key: Date.now() });
+                    }}>Show outline filter on X-ray</button>}
+                    {r.map_url && <div>
+                      <a href={r.map_url} target="_blank" rel="noreferrer">
+                        <img style={{width: "100%"}} src={r.map_url} alt={`Root ${r.root} deformation and filter maps`} />
+                        Open deformation and filter maps
+                      </a>
+                      {r.outline_url && <div>Bright arcs show edges near the original outline. Gaps are inconclusive.</div>}
+                      <div>Cyan shows the original outline. Yellow arrows suggest shifts toward nearby edges.</div>
+                    </div>}
+                    <button className="link" onClick={() => { setView("xray"); setCam({ box: r.box, key: Date.now() }); }}>Zoom to tip</button>
+                  </details>)}
+
+                </section>
+              )}
               {phase === "error" && <div className="err">{msg}</div>}
-              <section className="agent-overview" aria-label="Agent progress">
+              {meta && <section className="agent-overview" aria-label="Agent progress">
                 <div className="agent-overview-head"><strong>Review progress</strong><span className={`agent-state ${phase === "running" ? "active" : ""}`}>{phase === "running" ? "Running" : phase === "error" ? "Needs attention" : final?.result?.review_status === "reviewed" ? "Reviewed" : final?.result?.review_status === "flagged" ? "Flagged" : final ? "Incomplete" : "Ready"}</span></div>
                 <p role="status" aria-live="polite">{phase === "running" ? (todos.find(t => t.status === "in_progress")?.content || "Preparing the review") : msg || "Select a tooth and start an analysis."}</p>
                 {steps.some(s => s.title === "Orchestrator budget") && <p className="agent-budget">Maximum 10 minutes · 36 review turns · 24 agent code runs</p>}
-              </section>
+              </section>}
               {todos.length > 0 && (
                 <div className="plan">
                   {todos.map((t, i) => <div key={i} className={`todo ${t.status}`}><span />{t.content}</div>)}
@@ -772,13 +709,19 @@ export default function App() {
               )}
               {steps.map((s, i) => <StepCard key={i} s={s} />)}
               </details>}
-              {!steps.length && phase !== "error" && phase !== "running" && <div className="empty">{meta ? "Press Analyse. Each thing the agent does appears under the X-ray as it happens." : ""}</div>}
+              <Bubbles frames={frames} running={phase === "running"} />
+              {!steps.length && phase !== "error" && phase !== "running" && <div className="empty">{meta ? "Press Analyse. Each thing the agents do appears here as it happens." : "Open an X-ray to start."}</div>}
             </div>
-          ) : tab === "doctor" && meta ? (
-            <DoctorPanel key={meta.id} rec={rec} setRec={setRec} onFocusAnnotation={uid => { setFocusAnnotationUID(uid); setView("xray"); }} draft={draft} setDraft={setDraft} drawing={drawing} setDrawing={setDrawing} mask={mask} adjust={adjust} setAdjust={setAdjust} annotationMode={true} tool={annotationTool} setTool={(name) => { setAnnotationTool(name); if (name) { setView("xray"); setAdjust(false); } }} calibrated={!!meta.mm_per_px} />
-          ) : null}
+          )}
+          </div>
         </aside>
       </main>
+
+      <footer className="timeline">
+        {timeline && meta && !question && <Strip frames={frames} cur={cur} meta={meta} attempts={attempts} running={phase === "running"} sel={sel} setSel={setSel} pick={pickStep} setHot={setHot} steps={steps} />}
+        <StatusBar frames={frames} todos={todos} running={phase === "running"} t0={t0} t1={t1} follow={follow} setFollow={setFollow} bounded={steps.some(s => s.title === "Orchestrator budget")}
+          hint={status} open={timeline} setOpen={setTimeline} stop={stop} stopping={stopping} />
+      </footer>
     </div>
   );
 }

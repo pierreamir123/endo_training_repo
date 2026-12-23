@@ -1,6 +1,7 @@
-/** Layout B: the agent's steps as a filmstrip under the X-ray, one card for the step on screen, and the status header. */
+/** Layout B: the status line at the bottom, and above it, when opened, the agent's steps as a filmstrip with a card for the step on screen. */
 import { useEffect, useRef, useState } from "react";
 import { byAgent, type Frame } from "./frames";
+import Icon from "./shell/Icon";
 import type { Meta, Result, Step, Todo } from "./api";
 import { plotOf } from "./plot";
 import { sourceOf } from "./lines";
@@ -71,9 +72,9 @@ export function Strip({ frames, cur, meta, attempts, running, sel, setSel, pick,
       <div className="striprow">
         {running ? (sel != null && <button className="tbtn wide" onClick={() => setSel(null)}>Back to live</button>) : (
           <div className="transport" role="group" aria-label="replay">
-            <button className="tbtn" onClick={() => go(-1)} aria-label="previous step">⏮</button>
-            <button className="tbtn" onClick={play} aria-label={playing ? "pause" : "play"}>{playing ? "⏸" : "▶"}</button>
-            <button className="tbtn" onClick={() => go(1)} aria-label="next step">⏭</button>
+            <button className="tbtn" onClick={() => go(-1)} aria-label="previous step"><Icon name="prev" /></button>
+            <button className="tbtn" onClick={play} aria-label={playing ? "pause" : "play"}><Icon name={playing ? "pause" : "play"} /></button>
+            <button className="tbtn" onClick={() => go(1)} aria-label="next step"><Icon name="next" /></button>
             {sel != null && <button className="tbtn wide" onClick={() => setSel(null)}>Final result</button>}
           </div>
         )}
@@ -112,9 +113,10 @@ export function Strip({ frames, cur, meta, attempts, running, sel, setSel, pick,
   );
 }
 
-export function StatusBar({ frames, todos, running, hint, t0, t1, follow, setFollow, bounded }: {
+export function StatusBar({ frames, todos, running, hint, t0, t1, follow, setFollow, bounded, open, setOpen, stop, stopping }: {
   frames: Frame[]; todos: Todo[]; running: boolean; hint: string; t0: number | null; t1: number | null;
   follow: boolean; setFollow: (b: boolean) => void; bounded: boolean;
+  open: boolean; setOpen: (b: boolean) => void; stop: () => void; stopping: boolean;
 }) {
   const now = useNow(running);
   const last = frames.at(-1), res = [...frames].reverse().find((f) => f.res)?.res;
@@ -123,11 +125,17 @@ export function StatusBar({ frames, todos, running, hint, t0, t1, follow, setFol
   return (
     <div className="statusbar">
       <b role="status" aria-live="polite" title={step}>{running && <span className="spin" />}{step}</b>
-      <span title={todos.find((t) => t.status === "in_progress")?.content}>{todos.length ? `Plan ${done}/${todos.length}` : "Plan –"}</span>
-      <span title="Agent tool calls">Actions {res?.calls ?? 0}</span>
-      <span title="Elapsed time and maximum run time">{t0 ? clock((t1 ?? now) - t0) : "0:00"}{bounded ? " / 10:00" : ""}</span>
-      <button className={`follow ${follow ? "on" : ""}`} aria-pressed={follow} onClick={() => setFollow(!follow)}
-        title="move the X-ray to wherever the agent is working; turns off when you pan or zoom">Follow agent: {follow ? "on" : "off"}</button>
+      {frames.length > 0 && <>
+        <span className="opt" title={todos.find((t) => t.status === "in_progress")?.content}>{todos.length ? `Plan ${done}/${todos.length}` : ""}</span>
+        <span className="opt" title="Agent tool calls">Actions {res?.calls ?? 0}</span>
+      </>}
+      {t0 && <span title="Elapsed time and maximum run time">{clock((t1 ?? now) - t0)}{bounded ? " / 10:00" : ""}</span>}
+      {frames.length > 0 && <>
+        <button className="ghost opt" aria-pressed={follow} onClick={() => setFollow(!follow)}
+          title="Move the X-ray to wherever the agent is working. Turns off when you pan or zoom.">Follow agent</button>
+        <button className="ghost" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="steps" />{open ? "Hide steps" : `Steps (${frames.length})`}</button>
+      </>}
+      {running && <button className="stop" disabled={stopping} onClick={stop} title="End the analysis after the agent's current step. The traces so far are kept.">{stopping ? "Stopping" : "Stop"}</button>}
     </div>
   );
 }

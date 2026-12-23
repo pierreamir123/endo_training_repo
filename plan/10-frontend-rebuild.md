@@ -133,11 +133,13 @@ browser check with a public case, commit. The app must work after each task.
 - [x] Tests: `redraw_keeps_tracer_line`, `added_canal_is_agent`, `refused_has_reason`, `distance_same_line_is_zero`, `distance_without_pixel_size_is_px`.
 
 ### 4. Tokens and shell
-- [ ] `tokens.css`, top bar, tool rail, stage, side panel, timeline, three widths. Remove modes and the start screen.
-- [ ] Check at 1440, 1024 and 676 px: nothing overlaps the X-ray except its own labels, and no text is under 12 px.
+- [x] `tokens.css`, top bar, tool rail, stage, side panel, timeline, three widths. Remove modes and the start screen.
+- [x] Check at 1440, 1024 and 676 px: nothing overlaps the X-ray except its own labels, and no text is under 12 px.
+- Done early: the findings dialog is gone, its content is the Canals tab. The panels keep their old content until tasks 5 and 6.
+- `App.tsx` still holds the top bar, stage and panels; `src/shell/` has `ToolRail`, `Menu` and `Icon`.
 
 ### 5. Canals panel
-- [ ] Rows, source switches, details, two-canal warnings, distances, flags. Remove the findings dialog.
+- [ ] Rows, source switches, details, two-canal warnings, distances, flags.
 
 ### 6. Agent and Dx panels, timeline
 - [ ] Steps grouped by agent, plan, stop, consent, mask question, code and logs, replay, follow-agent.

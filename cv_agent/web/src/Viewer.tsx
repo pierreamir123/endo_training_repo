@@ -79,7 +79,8 @@ type Props = {
   marks?: Mark[];                // one marker per agent step that has a place on the image
   hot?: string | null;            // the step whose box is lit (hovered card, or the step on screen)
   onMark?: (id: string) => void;
-  cam?: { box: number[] | null; key: number } | null;  // a new key = move the camera to box (null = whole image)
+  cam?: { box: number[] | null; key: number; zoom?: number } | null;  // a new key = move the camera to box (null = whole image), or only zoom by a factor
+  onZoom?: (percent: number) => void; // 100 = the whole image fits
   onUserCamera?: () => void;      // the dentist panned or zoomed
   annotationTool?: string;
   focusAnnotationUID?: string | null;
@@ -100,7 +101,7 @@ function Paired({ id, p, fb }: { id: string; p: NonNullable<Canal["paired"]>; fb
       {p.proposed?.map((l, i) => (
         <g key={i}>
           <polyline points={poly(l)} className={`twin ${"ab"[i]}`} />
-          <text x={l.at(-1)![0] + (i ? -fb * 2.4 : fb * 0.5)} y={l.at(-1)![1] + fb} fontSize={fb * 0.75} className={`twinlbl ${"ab"[i]}`}>{id}{"ab"[i]}</text>
+          <text x={l.at(-1)![0] + (i ? -fb * 2.4 : fb * 0.5)} y={l.at(-1)![1] + fb} fontSize={fb * 0.95} className={`twinlbl ${"ab"[i]}`}>{id}{"ab"[i]}</text>
         </g>
       ))}
       <line x1={from[0]} y1={from[1]} x2={out < 0 ? x + w : x} y2={y + fs * 0.75} className="lead" />
@@ -110,7 +111,7 @@ function Paired({ id, p, fb }: { id: string; p: NonNullable<Canal["paired"]>; fb
   );
 }
 
-export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, maskOpacity = 0.65, segFile, showCanals, layer, opacity, onPick, lines, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onUserCamera, annotationTool, focusAnnotationUID, savedAnnotations, onAnnotations }: Props) {
+export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, maskOpacity = 0.65, segFile, showCanals, layer, opacity, onPick, lines, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onZoom, onUserCamera, annotationTool, focusAnnotationUID, savedAnnotations, onAnnotations }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const vpRef = useRef<Types.IStackViewport | null>(null);
   const imageId = useRef("");
@@ -146,6 +147,7 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
     if (!vp || !imageId.current) return;
     const c = (x: number, y: number) => vp.worldToCanvas(utilities.imageToWorldCoords(imageId.current, [x, y])!);
     const [o, ax, ay] = [c(0, 0), c(1, 0), c(0, 1)];
+    onZoom?.(Math.round(vp.getZoom() * 100));
     setM(`matrix(${ax[0] - o[0]} ${ax[1] - o[1]} ${ay[0] - o[0]} ${ay[1] - o[1]} ${o[0]} ${o[1]})`);
   };
 
@@ -247,9 +249,10 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
     const vp = vpRef.current, iid = imageId.current;
     if (!cam || !vp || !meta || !iid) return;
     const from = vp.getCamera();
-    vp.resetCamera();
+    if (!cam.zoom) vp.resetCamera();
     let to = vp.getCamera();
-    if (cam.box) {
+    if (cam.zoom) to = { ...to, parallelScale: to.parallelScale! / cam.zoom };
+    else if (cam.box) {
       const [x0, y0, x1, y1] = cam.box;
       const zoom = Math.min(5, Math.max(1, Math.min(meta.width / (x1 - x0), meta.height / (y1 - y0)) / 1.8));
       const c = utilities.imageToWorldCoords(iid, [(x0 + x1) / 2, (y0 + y1) / 2])!;
@@ -338,14 +341,14 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
                 {result.hidden_search?.rejected?.map((r, i) => r.prob_trace?.length ? (
                   <g key={`r${i}`}>
                     <ProbLine t={r.prob_trace} cls="pcand" />
-                    <text x={r.prob_trace.at(-1)![0] + fb * 0.5} y={r.prob_trace.at(-1)![1]} fontSize={fb * 0.7} className="plbl">
+                    <text x={r.prob_trace.at(-1)![0] + fb * 0.5} y={r.prob_trace.at(-1)![1]} fontSize={ui} className="plbl">
                       p {(r.probability ?? 0).toFixed(2)}</text>
                   </g>
                 ) : <polyline key={`r${i}`} points={poly(r.centreline)} className="cand" />)}
                 {result.fast_breaks?.map((f, i) => (
                   <g key={`f${i}`} className="fb">
                     <circle cx={f.xy[0]} cy={f.xy[1]} r={fb * 0.6} />
-                    <text x={f.xy[0] + fb} y={f.xy[1]} fontSize={fb * 0.8}>fast break</text>
+                    <text x={f.xy[0] + fb} y={f.xy[1]} fontSize={ui}>fast break</text>
                   </g>
                 ))}
               </>
@@ -361,26 +364,26 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
                     {l.source === "refused" && <polyline points={poly(l.points)} className="hit" />}
                     <text x={at[0] + ui * 0.6} y={at[1]} fontSize={ui * 1.1}>{l.label}{open ? ` refused: ${l.note}` : ""}</text>
                   </g>
-                  {l.canal?.paired && <Paired id={l.canal.id} p={l.canal.paired} fb={fb} />}
+                  {l.canal?.paired && <Paired id={l.canal.id} p={l.canal.paired} fb={ui * 1.06} />}
                 </g>
               );
             })}
             {stack && Object.entries(stack.cands).map(([id, c]) => (
               <g key={id} className="scand">
                 <polyline points={poly(c.centreline)} />
-                <text x={c.centreline.at(-1)![0] + fb * 0.6} y={c.centreline.at(-1)![1]} fontSize={fb}>{id}</text>
+                <text x={c.centreline.at(-1)![0] + fb * 0.6} y={c.centreline.at(-1)![1]} fontSize={ui}>{id}</text>
               </g>
             ))}
             {plot && (
               <g className="outPlot">
                 {plot.lines.map((l, i) => (
                   <g key={i} className={plotHl == null ? "" : plotHl === i ? "lit" : "dim"}>
-                    <polyline points={poly(l)} /><text x={l[0][0] + fb * 0.5} y={l[0][1]} fontSize={fb}>{plot.labels[i] || i + 1}</text>
+                    <polyline points={poly(l)} /><text x={l[0][0] + fb * 0.5} y={l[0][1]} fontSize={ui}>{plot.labels[i] || i + 1}</text>
                   </g>
                 ))}
                 {plot.points.map((p, i) => (
                   <g key={`p${i}`} className={plotHl == null ? "" : plotHl === plot.lines.length + i ? "lit" : "dim"}>
-                    <circle cx={p[0]} cy={p[1]} r={fb * 0.3} />{plot.pointLabels[i] && <text x={p[0] + fb * 0.5} y={p[1]} fontSize={fb}>{plot.pointLabels[i]}</text>}
+                    <circle cx={p[0]} cy={p[1]} r={fb * 0.3} />{plot.pointLabels[i] && <text x={p[0] + fb * 0.5} y={p[1]} fontSize={ui}>{plot.pointLabels[i]}</text>}
                   </g>
                 ))}
               </g>
@@ -424,7 +427,7 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
                   <g className="pin" role="button" tabIndex={0} aria-label={`${k.noun ?? "Step"} ${k.n}: ${k.title}${why ? ". " + why : ""}`}
                     onClick={() => onMark?.(k.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMark?.(k.id); } }}>
                     <circle cx={x1} cy={y0 + same * f * 1.7} r={f * 0.8} />
-                    <text x={x1} y={y0 + same * f * 1.7 + f * 0.32} fontSize={f * 0.9} textAnchor="middle">{k.n}</text>
+                    <text x={x1} y={y0 + same * f * 1.7 + f * 0.32} fontSize={f} textAnchor="middle">{k.n}</text>
                   </g>
                 </g>
               );
@@ -440,7 +443,7 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
                 <circle r={ui*.85} fill="none" stroke={color} strokeWidth={ui*.16} />
                 <circle r={ui*.16} fill={color} />
                 <circle cx={ui} cy={-ui} r={ui*.73} fill={color} />
-                <text x={ui} y={-ui*.68} textAnchor="middle" fill="#091520" fontWeight="bold" fontSize={ui*.89}>{i+1}</text>
+                <text x={ui} y={-ui*.68} textAnchor="middle" fill="#091520" fontWeight="bold" fontSize={ui}>{i+1}</text>
               </g>;
             })}
             {draft.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={fb * 0.25} className="docpt" />)}
