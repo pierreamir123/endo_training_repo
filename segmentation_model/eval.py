@@ -17,7 +17,7 @@ from monai.metrics import DiceMetric, MeanIoU
 from monai.transforms import AsDiscrete, Compose, EnsureType
 from PIL import Image
 
-from dataset import NUM_CLASSES, CROP, class_names, list_pairs, eval_transforms
+from dataset import NUM_CLASSES, CROP, IN_CHANNELS, class_names, list_pairs, eval_transforms
 from model import PRNet
 from wbutil import wandb_init
 
@@ -29,7 +29,9 @@ _TAB10 = np.array([
 
 
 def overlay(img_chw, mask_hw, alpha=0.5):
-    rgb = (np.transpose(img_chw, (1, 2, 0)) * 255).astype(np.float32)
+    g = np.transpose(img_chw, (1, 2, 0)).astype(np.float32)
+    g = (g - g.min()) / (g.max() - g.min() + 1e-8)  # images are z-scored, not [0, 1]
+    rgb = np.repeat(g, 3, axis=2) * 255 if g.shape[2] == 1 else g * 255
     for c in range(1, NUM_CLASSES):
         m = mask_hw == c
         rgb[m] = (1 - alpha) * rgb[m] + alpha * _TAB10[c]
@@ -58,8 +60,11 @@ def main():
     ds = Dataset(list_pairs(a.split, a.limit), eval_transforms)
     dl = DataLoader(ds, batch_size=1, num_workers=2)
 
-    model = PRNet(in_channels=3, num_classes=NUM_CLASSES, input_size=CROP).to(device)
+    model = PRNet(in_channels=IN_CHANNELS, num_classes=NUM_CLASSES, input_size=CROP).to(device)
     ckpt = torch.load(a.ckpt, map_location=device)
+    if ckpt["num_classes"] != NUM_CLASSES:
+        raise SystemExit(f"{a.ckpt} has {ckpt['num_classes']} classes, dataset.py is set to {NUM_CLASSES} - "
+                         "set PRAD_KEEP_CLASSES (10-class runs: 1,2,3,4,5,6,7,8,9)")
     model.load_state_dict(ckpt["model"])
     model.eval()
     print(f"loaded {a.ckpt} (epoch {ckpt.get('epoch')}, val_dice {ckpt.get('val_dice')})")
@@ -77,7 +82,7 @@ def main():
         for i, batch in enumerate(dl):
             x = batch["image"].to(device)
             y = batch["label"].to(device)
-            with torch.amp.autocast(device, enabled=device == "cuda"):
+            with torch.amp.autocast(device, dtype=torch.bfloat16, enabled=device == "cuda"):
                 out = sliding_window_inference(x, (CROP, CROP), 2, model)
             p = [post_pred(o) for o in out]
             t = [post_lbl(o) for o in y]

@@ -1,0 +1,36 @@
+name: CV agent checks
+on:
+  pull_request:
+    paths: ["cv_agent/**", ".github/workflows/cv-agent.yml"]
+  push:
+    paths: ["cv_agent/**", ".github/workflows/cv-agent.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cv-agent-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s cv_agent/tests -t cv_agent -p test_review_checks.py
+      - run: python -m compileall -q cv_agent/*.py cv_agent/skills cv_agent/tests cv_agent/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node --test cv_agent/web/replay.test.mjs
+      - run: npm ci
+        working-directory: cv_agent/web
+      - run: npm run build
+        working-directory: cv_agent/web

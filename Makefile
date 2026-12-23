@@ -18,8 +18,8 @@ setup:
 smoke:
 	"$(PY)" $(SM)/dataset.py
 	"$(PY)" $(SM)/model.py
-	"$(PY)" $(SM)/train.py --epochs 1 --limit 12 --cache none --workers 0 --wandb disabled
-	"$(PY)" $(SM)/eval.py --ckpt $(SM)/runs/last.pt --limit 8 --save-overlays 3
+	"$(PY)" $(SM)/train.py --epochs 1 --limit 12 --cache none --workers 0 --wandb disabled --name smoke
+	"$(PY)" $(SM)/eval.py --ckpt $(SM)/runs/smoke/last.pt --limit 8 --save-overlays 3
 
 train:
 	"$(PY)" $(SM)/train.py $(ARGS)
@@ -29,3 +29,18 @@ eval:
 
 explore:
 	"$(PY)" -m jupyter nbconvert --to notebook --execute --inplace $(SM)/../data_processssing/explore_dataset.ipynb
+
+# canal app (cv_agent/*.ps1 do the same from PowerShell)
+.PHONY: app app-test app-check try-nvidia
+
+app:
+	"$(PY)" cv_agent/server.py
+
+app-test:
+	powershell.exe -NoProfile -File cv_agent/test.ps1
+
+app-check:
+	powershell.exe -NoProfile -File cv_agent/test.ps1 -Offline
+
+try-nvidia:
+	"$(PY)" cv_agent/scripts/try_nvidia.py $(ARGS)

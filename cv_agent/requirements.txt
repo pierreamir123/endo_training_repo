@@ -1,0 +1,25 @@
+# Host side of the CV agent (on top of segmentation_model/requirements-train.txt for torch/monai/SimpleITK).
+# Sandbox deps are pinned in Dockerfile.sandbox.
+deepagents==0.7.44
+langchain==1.5.2
+langchain-core==1.9.1
+langchain-openai==1.8.7
+langgraph==1.2.24
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+numpy==2.5.2
+opencv-python-headless==5.0.0.93
+pillow==12.3.0
+scikit-image==0.26.0
+scipy==1.18.1
+pydicom==3.0.2
+langchain-anthropic==1.9.0
+# SAM 2.1 click-to-segment in the Doctor tab (sam.py)
+transformers==5.27.1
+huggingface_hub==2.6.0
+safetensors==0.8.0
+tokenizers==0.23.3
+kernels==0.19.3
+# DenPAR tooth outlines (denpar.py)
+onnxruntime==1.32.0

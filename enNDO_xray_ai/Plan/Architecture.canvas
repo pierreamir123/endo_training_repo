@@ -1,0 +1,33 @@
+{
+	"nodes":[
+		{"id":"a1","type":"text","x":0,"y":0,"width":300,"height":130,"text":"**Periapical X-ray**\nDICOM, 12-bit, 0.02 mm","color":"6"},
+		{"id":"a2","type":"text","x":340,"y":0,"width":300,"height":130,"text":"**De-identify**\nwhitelist tags, check spacing","color":"6"},
+		{"id":"a3","type":"text","x":680,"y":0,"width":300,"height":130,"text":"**Quality gate**\ncone cut, contrast: warnings only","color":"6"},
+		{"id":"a4","type":"text","x":1020,"y":0,"width":300,"height":130,"text":"**PRNet segmentation**\nwhere: tooth, pulp, bone","color":"5"},
+		{"id":"a5","type":"text","x":1020,"y":190,"width":300,"height":130,"text":"**Classical CV**\nfield mask, clean masks","color":"5"},
+		{"id":"a6","type":"text","x":680,"y":190,"width":300,"height":130,"text":"**Dentist confirms**\ntooth + crown, orifice, apex points","color":"4"},
+		{"id":"a7","type":"text","x":340,"y":190,"width":300,"height":130,"text":"**Canal evidence**\nstrip, valleys, tracks (raw + median)","color":"5"},
+		{"id":"a8","type":"text","x":0,"y":190,"width":300,"height":130,"text":"**Evidence level**\nsupported / weak / none; pulp gate","color":"5"},
+		{"id":"a9","type":"text","x":0,"y":380,"width":300,"height":130,"text":"**Risk signs + suggestion**\nvisible_multiple, raised, cant_tell","color":"2"},
+		{"id":"a10","type":"text","x":340,"y":380,"width":300,"height":130,"text":"**Length estimate**\nrange in mm; confirm with apex locator","color":"2"},
+		{"id":"a11","type":"text","x":680,"y":380,"width":300,"height":130,"text":"**Dentist accepts**\nenters canals found, working length","color":"4"},
+		{"id":"a12","type":"text","x":1020,"y":380,"width":300,"height":130,"text":"**Template report**\nno language model in the clinic","color":"2"},
+		{"id":"a13","type":"file","x":0,"y":570,"width":300,"height":130,"file":"Plan/05 Analysis Pipeline.md"},
+		{"id":"a14","type":"file","x":340,"y":570,"width":300,"height":130,"file":"Plan/06 Agent Design.md"},
+		{"id":"a15","type":"file","x":680,"y":570,"width":300,"height":130,"file":"Plan/07 Web and Deployment.md"},
+		{"id":"a16","type":"file","x":1020,"y":570,"width":300,"height":130,"file":"Plan/08 Validation and Bench Study.md"}
+	],
+	"edges":[
+		{"id":"e1","fromNode":"a1","fromSide":"right","toNode":"a2","toSide":"left"},
+		{"id":"e2","fromNode":"a2","fromSide":"right","toNode":"a3","toSide":"left"},
+		{"id":"e3","fromNode":"a3","fromSide":"right","toNode":"a4","toSide":"left"},
+		{"id":"e4","fromNode":"a4","fromSide":"bottom","toNode":"a5","toSide":"top"},
+		{"id":"e5","fromNode":"a5","fromSide":"left","toNode":"a6","toSide":"right"},
+		{"id":"e6","fromNode":"a6","fromSide":"left","toNode":"a7","toSide":"right"},
+		{"id":"e7","fromNode":"a7","fromSide":"left","toNode":"a8","toSide":"right"},
+		{"id":"e8","fromNode":"a8","fromSide":"bottom","toNode":"a9","toSide":"top"},
+		{"id":"e9","fromNode":"a9","fromSide":"right","toNode":"a10","toSide":"left"},
+		{"id":"e10","fromNode":"a10","fromSide":"right","toNode":"a11","toSide":"left"},
+		{"id":"e11","fromNode":"a11","fromSide":"right","toNode":"a12","toSide":"left"}
+	]
+}

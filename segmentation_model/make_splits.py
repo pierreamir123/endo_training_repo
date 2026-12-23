@@ -1,13 +1,18 @@
-"""Write segmentation_model/splits.txt: one `stem split` line per image.
+"""LEGACY md5 split - the current splits.txt comes from balanced_splits.ipynb.
+
+Refuses to overwrite an existing splits.txt: a different split puts old training
+images into test. If the file is lost: git checkout segmentation_model/splits.txt
+
+Writes segmentation_model/splits.txt: one `stem split` line per image.
 
 Split is by PATIENT id (field A of the A-B-C stem) so every image of a patient
 lands in the same split - no patient leaks between train / val / test. Bucketing
 is deterministic (md5(patient) % 10 -> 0-7 train, 8 val, 9 test), so rerunning
-gives the same assignment; only regenerate when the dataset changes.
+gives the same assignment.
 
     python segmentation_model/make_splits.py
 
-dataset.list_pairs reads splits.txt, so train.py/eval.py must be run after this.
+dataset.list_pairs reads splits.txt.
 """
 import hashlib
 import os
@@ -27,6 +32,8 @@ def _split(pid):
 
 
 def main():
+    if os.path.exists(OUT):
+        raise SystemExit(f"{OUT} exists (balanced split) - not overwriting. Delete it first if you really mean to.")
     stems = sorted(p[:-4] for p in os.listdir(IMG_DIR) if p.endswith(".jpg"))
     rows = []
     for s in stems:

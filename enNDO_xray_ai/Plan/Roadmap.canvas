@@ -1,0 +1,32 @@
+{
+	"nodes":[
+		{"id":"r0","type":"text","text":"**WP0-1**\nBaseline, pinned installs, protect data","x":0,"y":0,"width":300,"height":130,"color":"6"},
+		{"id":"r1","type":"text","text":"**WP2**\nDocuments and canvases","x":340,"y":0,"width":300,"height":130,"color":"6"},
+		{"id":"r2","type":"text","text":"**WP3**\nDe-identify and annotation import","x":680,"y":0,"width":300,"height":130,"color":"5"},
+		{"id":"r3","type":"text","text":"**WP4-5**\nSegmentation wrapper and length","x":1020,"y":0,"width":300,"height":130,"color":"5"},
+		{"id":"r4","type":"text","text":"**WP6-6b**\nCanal evidence and classical CV","x":0,"y":190,"width":300,"height":130,"color":"5"},
+		{"id":"r5","type":"text","text":"**WP7**\nRisk and suggestion tables","x":340,"y":190,"width":300,"height":130,"color":"5"},
+		{"id":"r6","type":"text","text":"**WP8-9**\nLangGraph and reports","x":680,"y":190,"width":300,"height":130,"color":"5"},
+		{"id":"r7","type":"text","text":"**WP10**\nWeb app","x":1020,"y":190,"width":300,"height":130,"color":"5"},
+		{"id":"r8","type":"text","text":"**WP11**\nContainers (build only if daemon is up)","x":0,"y":380,"width":300,"height":130,"color":"5"},
+		{"id":"r9","type":"text","text":"**WP12**\nTests and 46-image run","x":340,"y":380,"width":300,"height":130,"color":"2"},
+		{"id":"r10","type":"text","text":"**Later: training**\nNeeds separate approval","x":680,"y":380,"width":300,"height":130,"color":"1"},
+		{"id":"r11","type":"text","text":"**Later: bench study**\nDentist, ethics first","x":1020,"y":380,"width":300,"height":130,"color":"4"},
+		{"id":"r12","type":"text","text":"**Later: risk model**\nCalibrated on extracted teeth","x":0,"y":570,"width":300,"height":130,"color":"1"},
+		{"id":"r13","type":"text","text":"**Later: silent pilot**\nDentist, ethics first","x":340,"y":570,"width":300,"height":130,"color":"4"}
+	],
+	"edges":[
+		{"id":"re0","fromNode":"r0","fromSide":"right","toNode":"r1","toSide":"left"},
+		{"id":"re1","fromNode":"r1","fromSide":"right","toNode":"r2","toSide":"left"},
+		{"id":"re2","fromNode":"r2","fromSide":"right","toNode":"r3","toSide":"left"},
+		{"id":"re3","fromNode":"r3","fromSide":"bottom","toNode":"r4","toSide":"top"},
+		{"id":"re4","fromNode":"r4","fromSide":"right","toNode":"r5","toSide":"left"},
+		{"id":"re5","fromNode":"r5","fromSide":"right","toNode":"r6","toSide":"left"},
+		{"id":"re6","fromNode":"r6","fromSide":"right","toNode":"r7","toSide":"left"},
+		{"id":"re7","fromNode":"r7","fromSide":"bottom","toNode":"r8","toSide":"top"},
+		{"id":"re8","fromNode":"r8","fromSide":"right","toNode":"r9","toSide":"left"},
+		{"id":"re10","fromNode":"r9","fromSide":"bottom","toNode":"r10","toSide":"top","label":"after approval"},
+		{"id":"re11","fromNode":"r11","fromSide":"right","toNode":"r12","toSide":"left"},
+		{"id":"re12","fromNode":"r12","fromSide":"right","toNode":"r13","toSide":"left"}
+	]
+}

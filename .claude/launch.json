@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "cv-agent",
+      "runtimeExecutable": "C:/Users/pierre bassily/miniconda3/envs/endo/python.exe",
+      "runtimeArgs": ["cv_agent/server.py"],
+      "port": 7861
+    }
+  ]
+}

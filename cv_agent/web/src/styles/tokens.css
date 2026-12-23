@@ -1,0 +1,19 @@
+/* Dark reading room: the X-ray is the brightest thing on screen. Colours, sizes and spacing live here only. */
+:root {
+  --bg: #07090d; --surface: #10151c; --raised: #18202a;
+  --text: #e6edf3; --muted: #9aa7b4;
+  --accent: #22b8cf; --on-accent: #04161a;
+  --border: #26303c; --border-control: #5a6878;
+  --danger: #ff6b6b; --warn: #f0b429; --ok: #3ddc84; --live: #4fd8ff; --idle: #7d8c9c; --on-bright: #04121a;
+  /* who drew the line */
+  --tracer: #3ddc84; --agent: #ffb020; --dentist: #e879f9; --refused: #ff6b6b;
+  /* what the tracer found besides canals */
+  --hidden: #93c5fd; --maybe: #f5d547; --break: #cbd5e1; --twin: #f1f5f9; --candidate: #00e5ff; --plot: #7dd3fc; --pulp: #ff5caa;
+  --outline: #000000; --enamel-side: #6f675a;
+  --fs-data: 13px; --fs-text: 14px; --fs-head: 16px; --fs-min: 12px;
+  --sp1: 4px; --sp2: 8px; --sp3: 12px; --sp4: 16px; --sp5: 24px;
+  --radius: 6px; --control: 32px;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+@media (pointer: coarse) { :root { --control: 44px; } }

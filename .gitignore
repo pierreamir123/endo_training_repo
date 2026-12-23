@@ -1,7 +1,35 @@
 .env
+.env.modal
+segmentation_model/.env.modal
 segmentation_model/runs/
 segmentation_model/wandb/
 wandb/
 __pycache__/
 *.pyc
 dataset/
+.agents/
+# patient data + local app state (never commit)
+*.zip
+*.dcm
+*.npy
+*.pkl
+endo_data/
+enNDO_xray_ai/.obsidian/workspace.json
+
+
+# CV agent: patient cases + transcripts (never commit)
+cv_agent/cases/
+
+# CV agent frontend: packages + build output
+cv_agent/web/node_modules/
+cv_agent/web/dist/
+
+# CV agent: reviewed cases kept for fine-tuning (patient data, never commit)
+cv_agent/training_data/
+cv_agent/vendor/
+cv_agent/models/
+cv_agent/eval/last.json
+
+# local experiment outputs (patient films) and downloaded third-party weights
+experiments/**/out/
+experiments/**/models/

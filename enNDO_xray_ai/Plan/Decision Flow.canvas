@@ -1,0 +1,26 @@
+{
+	"nodes":[
+		{"id":"d0","type":"text","x":0,"y":0,"width":300,"height":130,"text":"**Start**\none or two views analysed","color":"6"},
+		{"id":"d1","type":"text","x":340,"y":0,"width":300,"height":130,"text":"**Pixel spacing known?**","color":"3"},
+		{"id":"o1","type":"text","x":340,"y":190,"width":300,"height":130,"text":"Length unavailable: image has no pixel spacing","color":"2"},
+		{"id":"d2","type":"text","x":680,"y":0,"width":300,"height":130,"text":"**Quality warning?**","color":"3"},
+		{"id":"o2","type":"text","x":680,"y":190,"width":300,"height":130,"text":"Image quality may hide detail. Consider a retake if clinically needed","color":"2"},
+		{"id":"d3","type":"text","x":1020,"y":0,"width":300,"height":130,"text":"**Premolar, one view, not visible_multiple?**","color":"3"},
+		{"id":"o3","type":"text","x":1020,"y":190,"width":300,"height":130,"text":"A mesial shift of about 20-40 degrees may separate superimposed canals","color":"2"},
+		{"id":"d4","type":"text","x":1360,"y":0,"width":300,"height":130,"text":"**Two or more views, risk raised or views disagree?**","color":"3"},
+		{"id":"o4","type":"text","x":1360,"y":190,"width":300,"height":130,"text":"Findings are uncertain. Clinician may consider limited CBCT","color":"2"},
+		{"id":"o5","type":"text","x":1700,"y":0,"width":300,"height":130,"text":"No additional-view suggestion (not validated)","color":"2"},
+		{"id":"n1","type":"text","x":680,"y":380,"width":640,"height":130,"text":"**Never** blocks an image. Never says an X-ray is unnecessary. Text only; dentist decides.","color":"1"}
+	],
+	"edges":[
+		{"id":"f0","fromNode":"d0","fromSide":"right","toNode":"d1","toSide":"left"},
+		{"id":"f1","fromNode":"d1","fromSide":"bottom","toNode":"o1","toSide":"top","label":"no"},
+		{"id":"f2","fromNode":"d1","fromSide":"right","toNode":"d2","toSide":"left","label":"yes"},
+		{"id":"f3","fromNode":"d2","fromSide":"bottom","toNode":"o2","toSide":"top","label":"yes"},
+		{"id":"f4","fromNode":"d2","fromSide":"right","toNode":"d3","toSide":"left","label":"no"},
+		{"id":"f5","fromNode":"d3","fromSide":"bottom","toNode":"o3","toSide":"top","label":"yes"},
+		{"id":"f6","fromNode":"d3","fromSide":"right","toNode":"d4","toSide":"left","label":"no"},
+		{"id":"f7","fromNode":"d4","fromSide":"bottom","toNode":"o4","toSide":"top","label":"yes"},
+		{"id":"f8","fromNode":"d4","fromSide":"right","toNode":"o5","toSide":"left","label":"no"}
+	]
+}
