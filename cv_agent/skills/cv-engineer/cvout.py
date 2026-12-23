@@ -28,9 +28,32 @@ def load(case="/case"):
     return gray, tooth, result
 
 
-def emit(title, lines=None, points=None, note="", case="/case", crop=None):
-    """lines: {label: [[x, y], ...]}, points: {label: [x, y]} in full-image pixels. crop: [x0, y0, x1, y1] to save only that part."""
+def emit(title, lines=None, points=None, note="", case="/case", crop=None, image=None):
+    """lines: {label: [[x, y], ...]}, points: {label: [x, y]} in full-image pixels. crop: [x0, y0, x1, y1] to save only that part.
+    image: YOUR picture (numpy array, gray or BGR, or a file path) - e.g. an enhanced crop or a filter map - saved as the tab as it is.
+    Nothing to draw and no image = no picture (a bare copy of the X-ray shows nothing new)."""
     lines, points = lines or {}, points or {}
+    if image is not None:
+        pic = cv2.imread(image, cv2.IMREAD_UNCHANGED) if isinstance(image, str) else np.asarray(image)
+        if pic.dtype != np.uint8:  # a float map: stretch to 0..255
+            pic = cv2.normalize(pic.astype(np.float32), None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+        _save(case, pic)
+    elif lines or points:
+        _save(case, _drawn(case, lines, points, crop))
+    else:
+        print("cvout.emit: nothing drawn and no image= given, so no picture was saved.")
+    print("PLOT: " + json.dumps({"title": title, "lines": {k: [[round(float(a), 1), round(float(b), 1)] for a, b in v] for k, v in lines.items()},
+                                 "points": {k: [round(float(v[0]), 1), round(float(v[1]), 1)] for k, v in points.items()}, "note": note}))
+
+
+def _save(case, img):
+    os.makedirs(os.path.join(case, "maps"), exist_ok=True)
+    n = len(glob.glob(os.path.join(case, "maps", "cv_*.png"))) + 1
+    cv2.imwrite(os.path.join(case, "maps", f"cv_{n}.png"), img)
+
+
+def _drawn(case, lines, points, crop):
+    """the X-ray with the lines and points drawn, cropped around them"""
     gray = cv2.imread(os.path.join(case, "image.png"), cv2.IMREAD_GRAYSCALE)
     img = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
     t = max(2, img.shape[1] // 400)
@@ -43,7 +66,7 @@ def emit(title, lines=None, points=None, note="", case="/case", crop=None):
         c = tuple(int(round(v)) for v in xy)
         cv2.circle(img, c, 3 * t, (0, 0, 255), -1)
         cv2.putText(img, str(name), (c[0] + 5 * t, c[1]), 0, 0.6 * t / 2, (0, 0, 255), max(1, t - 1))
-    if crop is None and (lines or points):
+    if crop is None:
         xs = [q[0] for v in lines.values() for q in v] + [v[0] for v in points.values()]
         ys = [q[1] for v in lines.values() for q in v] + [v[1] for v in points.values()]
         pad = 60
@@ -51,11 +74,7 @@ def emit(title, lines=None, points=None, note="", case="/case", crop=None):
     if crop is not None:
         x0, y0, x1, y1 = (int(v) for v in crop)
         img = img[y0:y1, x0:x1]
-    os.makedirs(os.path.join(case, "maps"), exist_ok=True)
-    n = len(glob.glob(os.path.join(case, "maps", "cv_*.png"))) + 1
-    cv2.imwrite(os.path.join(case, "maps", f"cv_{n}.png"), img)
-    print("PLOT: " + json.dumps({"title": title, "lines": {k: [[round(float(a), 1), round(float(b), 1)] for a, b in v] for k, v in lines.items()},
-                                 "points": {k: [round(float(v[0]), 1), round(float(v[1]), 1)] for k, v in points.items()}, "note": note}))
+    return img
 
 
 # ---- every filter of the filter lab, in one call ----------------------------------------------------------------------

@@ -1,10 +1,8 @@
-"""Checks for the bounded coordinator and its supervisor."""
+"""Checks for the bounded coordinator."""
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
 
-from langchain_core.messages import AIMessage
-from orchestrator import Orchestrator, MAX_CODE_RUNS, MAX_TURNS, RUN_LIMIT
+from orchestrator import Orchestrator, MAX_CODE_RUNS, MAX_STAGNANT_CALLS, MAX_TURNS, RUN_LIMIT
 from run_budget import Budget, EXPLORE, TimedReview
 from sessions import Job
 
@@ -21,9 +19,9 @@ class OrchestratorTests(unittest.TestCase):
 
     def test_different_calls_cannot_run_forever(self):
         orchestrator = Orchestrator()
-        for number in range(17):
+        for number in range(MAX_STAGNANT_CALLS - 1):
             self.assertIsNone(orchestrator.observe({"name": "read_file", "args": {"path": str(number)}}))
-        self.assertIn("18", orchestrator.observe({"name": "read_file", "args": {"path": "17"}}))
+        self.assertIn(str(MAX_STAGNANT_CALLS), orchestrator.observe({"name": "read_file", "args": {"path": "last"}}))
 
     def test_budget_and_phase_deadline(self):
         now = [0.0]
@@ -34,20 +32,12 @@ class OrchestratorTests(unittest.TestCase):
         self.assertEqual(sum(budget.take_turn() for _ in range(50)), MAX_TURNS)
         self.assertEqual(Job(SimpleNamespace(), "agent").limit, RUN_LIMIT)
 
-    def test_supervisor_decision_and_malformed_fallback(self):
-        coordinator = Orchestrator()
-        model = Mock()
-        model.invoke.return_value = AIMessage('{"action":"stop","reason":"Repeated work"}')
-        self.assertEqual(coordinator.supervisor(model, "outline", "test")["action"], "stop")
-        model.invoke.return_value = AIMessage('{"action":"approve","reason":"unknown"}')
-        self.assertEqual(coordinator.supervisor(model, "outline", "test")["action"], "continue")
-
     def test_agent_runs_have_no_code_or_turn_cap(self):
         coordinator = Orchestrator()
         self.assertTrue(coordinator.budget.open_ended)
         review = SimpleNamespace(budget=coordinator.budget, decision=None)
         guard = TimedReview(review)
-        request = SimpleNamespace(tool_call={"name": "execute", "id": "test"})
+        request = SimpleNamespace(tool_call={"name": "execute", "id": "test", "args": {}})
         for _ in range(MAX_CODE_RUNS + 10):
             self.assertEqual(guard.wrap_tool_call(request, lambda _: "ran"), "ran")
         self.assertEqual(sum(coordinator.budget.take_turn() for _ in range(MAX_TURNS + 10)), MAX_TURNS + 10)
@@ -55,7 +45,7 @@ class OrchestratorTests(unittest.TestCase):
     def test_capped_budget_still_enforces_code_runs(self):
         budget = Budget(max_code_runs=2)
         guard = TimedReview(SimpleNamespace(budget=budget, decision=None))
-        request = SimpleNamespace(tool_call={"name": "execute", "id": "test"})
+        request = SimpleNamespace(tool_call={"name": "execute", "id": "test", "args": {}})
         for _ in range(2):
             self.assertEqual(guard.wrap_tool_call(request, lambda _: "ran"), "ran")
         rejected = guard.wrap_tool_call(request, lambda _: self.fail("Code ran past its limit"))

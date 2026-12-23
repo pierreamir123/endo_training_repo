@@ -31,6 +31,17 @@ class TimingTests(unittest.TestCase):
                 budget.wait(future, 22, timeout=22)
         self.assertAlmostEqual(future.result.call_args.kwargs["timeout"], 0.1)
 
+    def test_code_must_draw(self):
+        review = SimpleNamespace(budget=Budget(open_ended=True), decision=None)
+        mw, ran = TimedReview(review, engineer=True), []
+        def call(cmd):
+            req = SimpleNamespace(tool_call={"name": "execute", "id": "1", "args": {"command": cmd}})
+            return mw.wrap_tool_call(req, lambda r: ran.append(cmd) or ToolMessage(content="ok", tool_call_id="1"))
+        self.assertIn("cvout.emit", call("python -c 'print(1)'").content)
+        self.assertEqual(call("python -c 'import cvout; cvout.emit(\"t\")'").content, "ok")
+        self.assertEqual(call("ls /case").content, "ok")
+        self.assertEqual(len(ran), 2)
+
     def test_engineering_result_status(self):
         review = SimpleNamespace(calls=1, BUDGET=18, result={"canals": [{"id": "C1"}]})
         line = "C1 kept based on continuous ridge and outline evidence."
@@ -132,10 +143,7 @@ def offline_case(cid):
 
         def script(self, messages, **kwargs):
             tools = [x["function"]["name"] for x in kwargs.get("tools", []) if "function" in x]
-            if not tools and "You coordinate the workers" in str(messages[-1].content):
-                turns.append("supervisor")
-                msg = AIMessage('{"action":"continue","reason":"Review the assigned roots."}')
-            elif not tools and "locate" not in turns:
+            if not tools and "locate" not in turns:
                 turns.append("locate")
                 r = sessions.read(Path(tmp) / "result.json")
                 tips = [{"root": x["root"], "tip": list(map(round, next(c for c in r["canals"] if c["root"] == x["root"])["centreline"][-1])),
@@ -170,7 +178,6 @@ def offline_case(cid):
                     print(event["body"][:300])
         print("Offline stages", turns, "seconds", round(time.monotonic() - start, 1))
         assert turns.count("engineer") == 2 and turns[-1] == "plan"
-        assert turns.count("supervisor") == 3 and turns.index("supervisor") < turns.index("locate")
         assert sessions.read(Path(tmp) / "result.json")["review_status"] == "reviewed"
 
 

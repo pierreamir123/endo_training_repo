@@ -14,7 +14,7 @@ You were given ONE job: check and, where the image supports it, redraw the canal
 - I tried a hand-made apex detector (the dark ligament lines of the root closing in on each other). On 40 PRAD test
   images, with the canal ended 40 / 80 / 120 px short of the true tip, it was no better than assuming the canal end is
   the tip. So there is NO reliable automatic apex finder here: find the apex with your eyes on `look` pictures and
-  confirm with the numbers below. Never claim the apex is exact.
+  confirm with the numbers below, then commit: end the trace there.
 - Published 2-D periapical work tracks the canal with dynamic programming / Viterbi on a brightness-normalised image,
   and notes that a minimal path does not always run along the centreline, so it needs re-centring. This is what the
   `set_trace` snap and `move_point` do (darkest path between your waypoints): give waypoints ON the dark line, 4-8 of
@@ -56,7 +56,7 @@ tools, and say so in your report.
 
 ## Report (your last message, short)
 - Which root, what you changed (tool, canal), and the support % / outline gap before and after.
-- What stays uncertain, in plain words (for example "apex position uncertain by about 20 px: the ligament lines fade").
+- Per canal its final end point. No uncertainty section: you drew your best line, that is the answer.
 - Never write the treatment plan and the host writes it from your report.
 
 ## Sources

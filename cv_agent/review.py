@@ -266,7 +266,7 @@ class Reviewer:
         return [{"type": "text", "text": text}, {"type": "image", "base64": self.picture(box), "mime_type": "image/jpeg"}]
 
     # ---- edits -------------------------------------------------------------------------------------------------
-    BUDGET, MAX_STACKS = 24, 3
+    BUDGET, MAX_STACKS = 24, 6
     LOOK_PHASE = 6  # includes three supplied apical views
     MAX_FAILS = 3  # a weak model resent the same refused set_trace 80 times; after this many refusals in a row it must decide
 
@@ -394,6 +394,10 @@ class Reviewer:
         if old:
             if old[0]["root"] != root:
                 return "Rejected: a redraw cannot move an existing canal to another root."
+            was = self.support(np.asarray(old[0]["centreline"], float))
+            if sup < was - 0.05:  # a redraw must be at least as good as what it replaces
+                return (f"Rejected: your redraw of {canal_id} has {sup:.0%} dark-line support, the current one {was:.0%}. "
+                        "Keep it (say so in your report) or put the waypoints closer to the dark line.")
             c["kind"] = old[0]["kind"]
             c["tracer_origin"] = old[0].get("tracer_origin", old[0]["methods"] != ["ai-edit"])
         # The old edges, measurements and verdict belonged to the previous geometry.

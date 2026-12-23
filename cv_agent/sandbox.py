@@ -12,9 +12,15 @@ import time
 
 from deepagents.backends.protocol import ExecuteResponse, FileDownloadResponse, FileUploadResponse
 from deepagents.backends.sandbox import BaseSandbox
+import deepagents.backends.sandbox as _ds
+
+# deepagents refuses to preview images over 500 KB (the agent's apex_grid.png is bigger): raise it to 5 MB
+_ds._READ_COMMAND_TEMPLATE = _ds._READ_COMMAND_TEMPLATE.replace("MAX_BINARY_BYTES = 500 * 1024", "MAX_BINARY_BYTES = 5 * 1024 * 1024")
+assert "5 * 1024 * 1024" in _ds._READ_COMMAND_TEMPLATE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMAGE = "endo-cv-sandbox:3"  # :2 = + SimpleITK, skan; :3 = + scikit-learn
+PY_START = ("import ", "from ", "# ", "#!/usr/bin/env python")
 MAX_OUT = 8_000  # chars returned per command (~3k tokens; the model's whole context is 49k)
 
 
@@ -61,12 +67,13 @@ class DockerSandbox(BaseSandbox):
                               capture_output=True, timeout=self._limit(timeout or self.timeout))
 
     def execute(self, command, *, timeout=None):
+        raw_py = command.lstrip().startswith(PY_START)  # models often pass a Python script as the shell command
         try:
-            r = self._exec(command, timeout=timeout)
+            r = self._exec("cd /case && python3 -", stdin=command.encode(), timeout=timeout) if raw_py else self._exec(command, timeout=timeout)
         except subprocess.TimeoutExpired:
             return ExecuteResponse(output=f"timed out after {timeout or self.timeout}s", exit_code=124)
         out = (r.stdout + r.stderr).decode("utf-8", "replace")
-        cap = 2_000_000 if getattr(self._full, "on", False) else MAX_OUT
+        cap = 8_000_000 if getattr(self._full, "on", False) else MAX_OUT
         return ExecuteResponse(output=out[-cap:], exit_code=r.returncode, truncated=len(out) > cap)
 
     def upload_files(self, files):

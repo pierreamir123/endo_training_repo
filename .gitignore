@@ -29,3 +29,7 @@ cv_agent/training_data/
 cv_agent/vendor/
 cv_agent/models/
 cv_agent/eval/last.json
+
+# local experiment outputs (patient films) and downloaded third-party weights
+experiments/**/out/
+experiments/**/models/

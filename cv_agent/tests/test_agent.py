@@ -183,18 +183,8 @@ def session_real(d, mask, x, y):
         live = events(client.post(base + "/run", json={"mode": "agent"}))
         assert live[-1]["type"] == "final", live[-1].get("message")
         assert live[-1]["result"]["review_status"] == "unreviewed"
-        audit = [e["review"] for e in live if e["type"] == "mask_review"]
-        assert [x["status"] for x in audit] == ["checking"] * 3 + ["corrected"], audit
-        assert audit[2]["roots"][0]["action"] == "add", "missing staged correction before retrace"
-        attempts = [e["result"] for e in live if e["type"] == "attempt"]
-        assert len(attempts) == 2 and "mask_view" not in attempts[0]
-        view = attempts[1]["mask_view"]
-        assert view["outlines"] and view["added"] > 0 and not view["removed"]
-        for url in (view["url"], view["diff"]):
-            response = client.get(url)
-            assert response.status_code == 200 and response.content.startswith(b"\x89PNG")
+        assert not [e for e in live if e["type"] == "mask_review"], "the agent must not fix the mask"
         assert np.array_equal(np.load(folder / "mask.npy"), mask)
-        assert view == live[-1]["result"]["mask_view"]
         state = client.get("/api/history/" + folder.name).json()
         assert events(client.get("/api/replay/" + state["run"])) == live
         for kind in ("images", "layers"):

@@ -34,20 +34,24 @@ SKILLS, MEMORY, CASES = (os.path.join(HERE, d) for d in ("skills", "memory", "ca
 
 SYSTEM = """You are an endodontist preparing a root canal treatment for ONE tooth (premolar or molar) from its
 periapical X-ray. Your job: trace every canal of the tooth as accurately as the film allows and record the evidence.
-Search every visible root systematically for possible missed canals, compare each trace with the original film,
-and report uncertainty where this projection cannot establish a path. An automated candidate or filter is a reason
+Search every visible root systematically for possible missed canals, compare each trace with the original film.
+Draw, don't hedge: every canal gets ONE definite line, orifice to the end you choose (where the dark line ends, or the root tip when the canal clearly runs there). Do not write uncertainty, caveats or limits of the X-ray. An automated candidate or filter is a reason
 to inspect, not evidence by itself. Evaluate the selected tooth mask and preserve pulp labels during tooth corrections.
 The host then writes the operation plan from your traces, notes and the engineers' reports. A measuring tool (the tracer) has drawn a first draft of the
 canals; it is often wrong. YOU decide the final traces: edit the draft until it matches what the image shows. The
 message also carries "Measured facts for the plan" computed by code (existing fillings, crown, root filling, periapical
 radiolucency, orifice positions, lengths, curvature): use those numbers, never invent measurements.
 
+To show what your code found on the X-ray, end the script with cvout.emit (always JSON, full-image pixels):
+import sys; sys.path.insert(0, "/skills/cv-engineer"); import cvout
+cvout.emit("title", lines={"name": [[x, y], ...]}, points={"name": [x, y]}, note="what it means", image=None)  # image=: your own picture (array), e.g. an enhanced crop
+Plain printed numbers are not drawn. image= is the picture you made (enhanced crop, filter map); without it only your lines/points are drawn.
+
 Pictures: left = plain X-ray, right = same crop with traces (green = seen in the segmentation, orange = hidden or
 yours, thin yellow R1, R2 ... = rejected candidates), tooth outline blue, pulp outline red, and a grid labelled in
 full-image pixels. Always give coordinates using those grid numbers.
 
-The outline was checked separately before you received these current images. A correction, if any,
-has already been retraced. Review canal geometry only. The host dispatches the engineering jobs first.
+The tooth mask is not yours to fix (the dentist corrects it in the Doctor tab). Review canal geometry only. The host dispatches the engineering jobs first.
 
 YOUR MAIN GOAL is to find HIDDEN canals: ones that are faint or invisible on the plain X-ray. The second picture
 of the first message shows the processing images. To enhance the image further, run code in the sandbox. ONE call
@@ -76,7 +80,7 @@ different canals). Never put two edits to the same canal, or an edit and a call 
 Use the preloaded views first. Keep the evidence for the final reviewer in concise notes.
 Use /skills/dental-radiology/SKILL.md and /skills/apical-radiograph/SKILL.md when interpreting the film or apices.
 An automated fast-break marker, filter response or probability is a prompt to inspect, not proof of a canal or disease.
-Finish with a report: evidence, edits and remaining uncertainty.
+Finish with a report: per canal its final line (start, end, length) and the edit you made.
 Apply the dentist's case-independent lessons from /memories/AGENTS.md."""
 
 PLAN_REQUIREMENTS = """   - Access: where to cut and how to shape it (from the orifice positions and distances in the facts), and what to pass
@@ -93,7 +97,7 @@ PLAN_REQUIREMENTS = """   - Access: where to cut and how to shape it (from the o
    Then stop.
 """
 
-PLAN = ["Check the tooth outline at every apex", "Trace every canal and fix wrong, short or missed traces", "Write the operation plan"]
+PLAN = ["Read the segmentation and baseline traces", "Trace every canal and fix wrong, short or missed traces", "Write the operation plan"]
 
 
 class ReadOnlyBackend(FilesystemBackend):
@@ -115,22 +119,34 @@ class ReadOnlyBackend(FilesystemBackend):
         return [FileUploadResponse(path=p, error="permission_denied") for p, _ in files]
 
 
-CV_TOOLS = ("look", "evidence", "lab_candidates", "set_trace", "move_point",
+CV_TOOLS = ("look", "evidence", "filter_stack", "lab_candidates", "set_trace", "move_point",
             "extend_trace", "trim_trace", "accept_candidate", "delete_trace", "note")  # no submit_decision, no two-canal verdicts
 
-CV_ENGINEER = """Review the assigned root(s) on one X-ray. Outline review and tracing have already run.
-You have four turns. First call look(box) and evidence(box) together on the supplied root coordinates.
-Use the supplied measurements, pictures and flags. Do not list files or read scripts. If necessary, use a single
-execute command to measure something not already supplied. Python has numpy and cv2, /case/image.png is grayscale.
-Correct only clearly supported deviations with the edit tools. Do not force an edit. Return a concise report
-with one line per canal, starting with its C number. Include kept, changed or uncertain and specific
-image evidence (support, outline, gap or contrast) on that same line. Compare the original film with overlays.
-A fast-break marker is a candidate for inspection, not confirmation. The radiographic apex is not the apical
-foramen or constriction. Consult /skills/apical-radiograph/SKILL.md for uncertain endpoints.
+CV_ENGINEER = """Review the assigned root(s) on one X-ray. Tracing has already run; the mask is not yours to fix.
+You have about ten turns, then you must report. First call look(box) and evidence(box) together on the supplied root coordinates.
+Use the supplied measurements, pictures and flags. Do not list files or read scripts. Use execute only to measure something
+not already supplied (Python has numpy and cv2, /case/image.png is grayscale), and end every script with
+import sys; sys.path.insert(0, "/skills/cv-engineer"); import cvout
+cvout.emit("title", lines={"name": [[x, y], ...]}, points={"name": [x, y]}, note="what it shows", image=None)  # image=: your own picture (array), e.g. an enhanced crop
+in full-image pixels: that is how the dentist sees your result on the X-ray. Printed numbers alone are not drawn.
+Filters: SEE them before you judge a root. filter_stack(filters, mode) shows stacked dark-line filters (sato, frangi,
+meijering, tophat, lcr, gabor, dog, objectness; mode mean | min | kmeans | gmm) as a picture and gives candidates S1, S2 ...
+cvout.insights([x0, y0, x1, y1]) in your code runs every filter on a box and draws where they agree. To make your OWN filter,
+write it in code with the filter lab (/skills/trace-lab/SKILL.md: sys.path.insert(0, "/skills/trace-lab"); import lab),
+finish with lab.save(ctx, st, lines, title), then call lab_candidates to see it and get L1, L2 ... Accept a candidate
+with accept_candidate only when filters of different families agree with the film.
+Every measurement must end in an edit or a line of your report; do not keep measuring the same thing.
+The tracer's traces are a REFERENCE, not the answer. For every canal of your root draw your own: 4-8 waypoints ON the
+dark line you see on the film (not copied from the tracer's points), orifice to apex, set_trace with that canal's id.
+Then compare your redraw with the tracer (dark_line_support_pct, where it ends vs the root tip). If the tracer was
+better, say so; the edit stays only if your support is at least as good. Return a concise report with one line per
+canal, starting with its C number: your redraw vs the tracer, which one stands and the image evidence. Compare the original film with overlays.
+A fast-break marker is a candidate for inspection, not confirmation.
+Draw, don't hedge: every canal gets ONE definite line, orifice to the end you choose (where the dark line ends, or the root tip when the canal clearly runs there). Do not write uncertainty, caveats or limits of the X-ray.
 Do not submit a treatment plan."""
 
 
-HOST_TOOLS = {"edit_mask", "mask_ok", "extend_root", "retrace", "filter_stack"}
+HOST_TOOLS = {"edit_mask", "mask_ok", "extend_root", "retrace"}
 
 
 class Delegation(AgentMiddleware):
@@ -381,7 +397,7 @@ def run_case(d, stop=None, ask_outline=None):
         public = json.load(open(os.path.join(d, "roi.json"))).get("public", False)
         if stop and stop():
             return
-        review.need_delegate = review.mask_open = True
+        review.need_delegate = True  # the segmentation is the dentist's (Doctor tab): the agent does not fix the mask
         tools = {tool.name: tool for tool in review.tools()}
         submit = tools.pop("submit_decision")
         reports = {}
@@ -409,38 +425,12 @@ def run_case(d, stop=None, ask_outline=None):
 
         try:
             agent = build_agent(sb, [t for t in tools.values() if t.name not in HOST_TOOLS], public, review)
-            advice = ""
-            supervisor_action = "continue"
-            if review.planner is not None:
-                decision = orchestrator.supervisor(review.planner, "start", "Baseline trace is available. Decide whether to begin outline review.")
-                supervisor_action, advice = decision["action"], decision["reason"]
-                yield {"type": "step", "kind": "output", "title": "Supervisor started review", "lang": "", "body": f"{supervisor_action}: {advice}"}
-                if supervisor_action == "stop":
-                    review.result["mask_review"] = {"status": "unresolved", "roots": [], "message": "Supervisor stopped before outline review. " + advice}
-                    review._save()
-                else:
-                    yield from mask_review.run(review, review.planner)
-                if review.revision:
-                    n += 1
-                    yield {"type": "attempt", "n": n, "result": copy.deepcopy(review.result)}
-                    media = list(_attempt_media(sb, d, n, review.result))
-                    yield from media
-                if review.mask_open and not budget.stop() and supervisor_action != "stop":
-                    yield from provisional_review(review)
-                if not review.mask_open and not budget.stop():
-                    summary = (f"Outline verified. {len(review.result['roots'])} roots, "
-                               f"{len(review.result['canals'])} current canals and {len(review.candidates())} candidates. "
-                               "Decide whether to continue to independent root review.")
-                    decision = orchestrator.supervisor(review.planner, "outline", summary)
-                    supervisor_action, advice = decision["action"], decision["reason"]
-                    yield {"type": "step", "kind": "output", "title": "Supervisor checkpoint", "lang": "", "body": f"{supervisor_action}: {advice}"}
-            if (review.planner is None or not review.mask_open) and supervisor_action != "stop":
+            if review.planner is None or not review.mask_open:
                 shown = [dict(x, status=("completed", "in_progress", "pending")[i]) for i, x in enumerate(todos)]
                 yield {"type": "todos", "todos": shown}
                 review.track_attempts(n)
                 first = review._seen("Review current traces after segmentation. " + review.summary() +
-                                     ". Candidates: " + (", ".join(review.candidates()) or "none") + claim +
-                                     " Supervisor suggestion, subject to the image and tool checks: " + advice)
+                                     ". Candidates: " + (", ".join(review.candidates()) or "none") + claim)
                 sheet = review.evidence_picture()
                 if sheet:
                     first.append({"type": "image", "base64": sheet, "mime_type": "image/jpeg"})
@@ -484,10 +474,8 @@ def run_case(d, stop=None, ask_outline=None):
                     seen[ns] = len(msgs)
                     yield from updates()
                     if halt_reason:
-                        decision = orchestrator.supervisor(review.planner, "stalled", halt_reason +
-                                                           f" Completed reports: {len(reports)}. Calls since progress: {orchestrator.stagnant}.")
-                        yield {"type": "step", "kind": "output", "title": "Supervisor stopped repetition", "lang": "",
-                               "body": halt_reason + " Saving available findings. " + decision["reason"]}
+                        yield {"type": "step", "kind": "output", "title": "Review stopped: repetition", "lang": "",
+                               "body": halt_reason + " Saving available findings."}
                         break
                     if not budget.left(EXPLORE) or not plan_blocker(review, reports):
                         break
@@ -500,12 +488,6 @@ def run_case(d, stop=None, ask_outline=None):
             outcome = review.result["mask_review"].get("message", "Automatic outline verification incomplete.")
         elif not budget.stop() and review.planner is not None:
             ready = not plan_blocker(review, reports)
-            if ready:
-                decision = orchestrator.supervisor(review.planner, "plan", f"Review checks passed. {len(reports)} engineer reports available. Decide whether to request a final review.")
-                yield {"type": "step", "kind": "output", "title": "Supervisor final checkpoint", "lang": "", "body": f"{decision['action']}: {decision['reason']}"}
-                if decision["action"] == "stop":
-                    ready = False
-                    outcome = "Supervisor stopped before final plan. " + decision["reason"]
             yield {"type": "todos", "todos": [dict(x, status="completed" if ready and i < 2 else
                    "in_progress" if ready and i == 2 else "pending") for i, x in enumerate(todos)]}
             yield {"type": "call", "tool": "submit_decision", "id": "final-plan", "box": None,
@@ -520,7 +502,7 @@ def run_case(d, stop=None, ask_outline=None):
             log.write(json.dumps({"type": "plan", "content": review.decision or outcome}) + "\n")
             yield {"type": "result", "id": "final-plan", "status": "ok" if review.decision else "rejected",
                    "text": review.decision or outcome, "calls": review.calls, "budget": review.BUDGET, "edit": None}
-        yield {"type": "step", "kind": "output", "title": "Supervisor finished", "lang": "",
+        yield {"type": "step", "kind": "output", "title": "Review finished", "lang": "",
                "body": "Review checks passed and a final plan was recorded." if review.decision else
                        "Review remains incomplete. " + outcome}
         if review.decision:
