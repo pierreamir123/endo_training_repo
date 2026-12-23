@@ -25,3 +25,7 @@ read. The full Ørstavik periapical index (definitions of each score) could not 
 Off-centre canal, double root outline, sharp turn = switched line, and the appearance of the ligament space and
 mandibular canal are standard reading rules that no retrieved source stated in these words. They carry no numbers and
 should be checked first when a dentist reviews this skill.
+
+## Added for the agent team (abstract only, not checked by a dentist)
+- Angled views (20-40 degrees) separated canals in two-rooted upper premolars. https://pmc.ncbi.nlm.nih.gov/articles/PMC7334235/
+- Visible canal split in lower first premolars: sensitivity 74%, specificity 93% for complex canals. https://pmc.ncbi.nlm.nih.gov/articles/PMC6395179/

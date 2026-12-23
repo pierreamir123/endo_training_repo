@@ -36,7 +36,7 @@ def start_file(c):
 
 
 def curve_word(deg):
-    return "straight" if deg < 5 else "moderate" if deg <= 20 else "severe"
+    return "slight" if deg < 10 else "moderate" if deg <= 30 else "high"
 
 
 def facts(d):

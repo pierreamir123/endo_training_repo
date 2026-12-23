@@ -129,8 +129,8 @@ real darkness, not a canal - consensus, not P alone, decides what is a canal.
 
 ## Result schema
 Per root: `roots[{root, name (mesial/distal/MB/DB/P by FDI side, standard mounting assumed), configuration,
-vertucci_type, form (single / separate / bifurcated in coronal|middle|apical third), curvature (straight <=5 deg,
-moderate <=20, severe), max_schneider_deg, shape (conical / tapered / blunt from width at 90% vs 50% of the root),
+vertucci_type, form (single / separate / bifurcated in coronal|middle|apical third), curvature (slight <10 deg,
+moderate 10-30, high >30), max_schneider_deg, shape (conical / tapered / blunt from width at 90% vs 50% of the root),
 taper_ratio, dilaceration {deg, at_mm} | null, canals[]}]`. Per canal: `confidence_pct` (0-100) and
 `confidence_basis` - a confidence score, NOT validated accuracy: visible = 95 x (0.7 segmentation support + 0.3
 continuity); hidden = 0.4 family agreement (of 3) + 0.4 probability + 0.2 continuity, max 85. A hidden track whose

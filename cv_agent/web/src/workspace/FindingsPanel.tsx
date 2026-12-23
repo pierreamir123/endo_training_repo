@@ -14,9 +14,9 @@ function Ring({ pct, label }: { pct: number; label: string }) {
   );
 }
 
-/** Schneider angle on a straight / moderate / severe track (breaks at 5 and 20 degrees, scale ends at 45) */
+/** Schneider angle on a slight / moderate / high track (breaks at 10 and 30 degrees, scale ends at 45) */
 function Curve({ deg }: { deg: number }) {
-  const word = deg < 5 ? "straight" : deg <= 20 ? "moderate" : "severe";
+  const word = deg < 10 ? "slight" : deg <= 30 ? "moderate" : "high";
   return (
     <span className="curve">
       <span className="track"><i style={{ left: `${Math.min(100, (deg / 45) * 100)}%` }} /></span>
@@ -82,7 +82,7 @@ export default function FindingsPanel({ r, meta, items, sel, pick, setHot, final
   const [corr, setCorr] = useState({ canal_count: "", vertucci_type: "", working_length_mm: "" });
   const [comment, setComment] = useState("");
   const [sent, setSent] = useState("");
-  const curv = (a: number) => (a < 5 ? "straight" : a <= 20 ? "moderate" : "severe");
+  const curv = (a: number) => (a < 10 ? "slight" : a <= 30 ? "moderate" : "high");
   const seen = Object.entries(r.findings ?? {}).filter(([, v]) => v === true).map(([k]) => k === "apical_periodontitis" ? "possible apical radiolucency" : k.replace(/_/g, " "));
 
   async function send(verdict: "approve" | "correct") {

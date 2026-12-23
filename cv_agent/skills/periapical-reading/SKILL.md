@@ -66,3 +66,6 @@ These are the cases where an angled film or CBCT is worth the dentist's consider
 - `references/variants.md` - C-shaped canals, MB2, what 2-D misses
 - `references/apex-and-lesions.md` - apex, working length, periapical bone
 - `references/sources.md` - where every number comes from
+
+An angled view may separate superimposed canals. The visible-split sign misses about a quarter of complex lower first
+premolars (references/sources.md).

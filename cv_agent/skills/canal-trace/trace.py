@@ -702,7 +702,7 @@ def classify_roots(root_seqs, canals, rr, T, wide, k_start, n, fdi, proj):
         out.append({
             "root": j + 1, "name": names[j], "configuration": "-".join(map(str, q)), "vertucci_type": VERTUCCI.get(q),
             "form": form + (", 2+ canals in one root" if len(rr) == 1 and max(q) >= 2 else ""),
-            "curvature": "straight" if sch <= 5 else "moderate" if sch <= 20 else "severe", "max_schneider_deg": sch,
+            "curvature": "slight" if sch < 10 else "moderate" if sch <= 30 else "high", "max_schneider_deg": sch,
             "dilaceration": next((ca["dilaceration"] for ca in mine if ca.get("dilaceration")), None),
             **apex_shape(T, wide, rr[j], k_start),
             "canals": [ca["id"] for ca in mine]})
