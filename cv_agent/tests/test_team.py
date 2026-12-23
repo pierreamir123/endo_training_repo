@@ -5,6 +5,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from langchain_core.messages import AIMessage
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from team import team  # noqa: E402
@@ -77,6 +79,22 @@ class TeamTest(unittest.TestCase):
         self.assertIn("4", guard.wrap_tool_call(call("engineer-root-1", "x"), lambda _: "ran").content)
         to_trace(self.r.board)  # a new phase counts again
         self.assertEqual(guard.wrap_tool_call(call("engineer-root-1", "x"), lambda _: "ran"), "ran")
+
+    def test_last_turns_are_for_handing_in(self):
+        guard = team.HandIn(10)
+        names = ["look", "execute", "read_file", "record_mask", "record_report"]
+        def request(turns):
+            return SimpleNamespace(messages=[AIMessage("")] * turns, tools=[SimpleNamespace(name=n) for n in names],
+                                   override=lambda **k: SimpleNamespace(**k))
+        early = request(3)
+        self.assertIs(guard.wrap_model_call(early, lambda r: r), early)
+        late = guard.wrap_model_call(request(8), lambda r: r)
+        self.assertEqual([t.name for t in late.tools], ["record_mask", "record_report"])
+        self.assertIn("Hand in now", late.messages[-1].content)
+
+    def test_every_agent_has_the_hand_in_rule(self):
+        for name, spec in self.specs.items():
+            self.assertTrue(any(isinstance(m, team.HandIn) for m in spec["middleware"]), name)
 
     def test_silent_subagent_leaves_root_open(self):
         team.Delegation(self.r).wrap_tool_call(call("engineer-root-1", "x"), lambda _: "I will begin")

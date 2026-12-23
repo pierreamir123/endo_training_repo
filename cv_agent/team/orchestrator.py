@@ -26,7 +26,7 @@ class Orchestrator:
     def observe(self, call, who=None):
         """Count calls between accepted edits or reports, including repeated identical requests."""
         name = call.get("name", "")
-        if name in ("task", "write_todos", "case_status", "look"):  # repeats of these are normal in a team
+        if name in ("task", "write_todos", "case_status", "look", "read_file", "ls", "glob", "grep"):  # repeats are normal in a team
             return None
         signature = json.dumps([who, name, call.get("args", {})], sort_keys=True, default=str)
         self.recent.append(signature)

@@ -24,7 +24,7 @@ flowchart TB
 
 ## Cost bounds
 
-No run time limit. Each subagent at most 4 calls per phase. Orchestrator 40 turns. Turns per call: engineer 10,
-endodontist 6, anatomy 4.
+No run time limit. Each subagent at most 4 calls per phase. Orchestrator 40 turns. Turns per call: engineer 20,
+endodontist 10, anatomy 8; the last three are kept for handing in.
 
 The three agents share one model and one film, so their agreement is weak evidence, not three opinions.

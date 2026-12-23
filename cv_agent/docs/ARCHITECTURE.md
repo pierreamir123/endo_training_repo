@@ -32,7 +32,7 @@ The orchestrator (`team/team.py`) runs three subagents per root: engineer, endod
 - Mask edits are limited to 10% of the tooth per run. A failed retrace, a lost canal or a changed root count restores the previous outline.
 - A canal still open after round three is exported as `flagged`.
 
-Each subagent can be called four times per phase. The orchestrator gets 40 turns, engineers 10 per call, endodontists 6, anatomy doctors 4. Repeated or unproductive work stops the run.
+Each subagent can be called four times per phase. The orchestrator gets 40 turns, engineers 20 per call, endodontists 10, anatomy doctors 8; the last three of each are kept for handing in. Repeated or unproductive work stops the run.
 
 ## Case workspace and exports
 

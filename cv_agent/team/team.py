@@ -7,7 +7,7 @@ from typing import Literal
 from deepagents import create_deep_agent
 from deepagents.backends import CompositeBackend
 from langchain.agents.middleware import AgentMiddleware, ModelCallLimitMiddleware, TodoListMiddleware
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import StructuredTool, tool
 from pydantic import BaseModel
 
@@ -18,7 +18,9 @@ from team.run_budget import TimedReview
 from tracing.states import MASK_STATES
 
 from paths import CV as HERE
-TURNS = {"engineer": 10, "endodontist": 6, "anatomy": 4}
+TURNS = {"engineer": 20, "endodontist": 10, "anatomy": 8}  # reading its skills costs an agent several turns
+LAST = 3  # turns kept for handing in
+HAND_IN = ("record_mask", "record_report", "record_review", "record_mask_review", "record_anatomy")
 ORCHESTRATOR_TURNS = 40
 CALLS_PER_PHASE = 4
 
@@ -159,9 +161,23 @@ def specs(review):
                 roles.skill_block(role), learned, seen) if p)
             out.append({"name": name, "description": f"The {role} of root {root} ({x.get('name')}).",
                         "system_prompt": prompt, "tools": tools,
-                        "middleware": [ModelCallLimitMiddleware(run_limit=TURNS[role], exit_behavior="end"),
+                        "middleware": [ModelCallLimitMiddleware(run_limit=TURNS[role], exit_behavior="end"), HandIn(TURNS[role]),
                                        *([Code(review)] if role == "engineer" and hasattr(review, "budget") else [])]})
     return out
+
+
+class HandIn(AgentMiddleware):
+    """an agent that spends every turn looking leaves its root open: in its last turns only the hand-in tools exist"""
+    def __init__(self, turns):
+        self.turns = turns
+
+    def wrap_model_call(self, request, handler):
+        if sum(isinstance(m, AIMessage) for m in request.messages) < self.turns - LAST:
+            return handler(request)
+        return handler(request.override(
+            tools=[t for t in request.tools if getattr(t, "name", "") in HAND_IN],
+            messages=[*request.messages, HumanMessage("Hand in now with what you have seen: call your record tool. "
+                                                      "No other tool works any more.")]))
 
 
 class Code(AgentMiddleware):

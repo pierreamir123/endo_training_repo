@@ -17,11 +17,17 @@ class OrchestratorTests(unittest.TestCase):
         orchestrator.progress()
         self.assertIsNone(orchestrator.observe(call))
 
+    def test_reading_a_skill_again_is_not_a_loop(self):
+        orchestrator = Orchestrator()
+        call = {"name": "read_file", "args": {"file_path": "/skills/cv-engineer/SKILL.md"}}
+        for _ in range(MAX_STAGNANT_CALLS + 1):
+            self.assertIsNone(orchestrator.observe(call, "engineer-root-1"))
+
     def test_different_calls_cannot_run_forever(self):
         orchestrator = Orchestrator()
         for number in range(MAX_STAGNANT_CALLS - 1):
-            self.assertIsNone(orchestrator.observe({"name": "read_file", "args": {"path": str(number)}}))
-        self.assertIn(str(MAX_STAGNANT_CALLS), orchestrator.observe({"name": "read_file", "args": {"path": "last"}}))
+            self.assertIsNone(orchestrator.observe({"name": "evidence", "args": {"box": number}}))
+        self.assertIn(str(MAX_STAGNANT_CALLS), orchestrator.observe({"name": "evidence", "args": {"box": "last"}}))
 
     def test_budget_and_phase_deadline(self):
         now = [0.0]
