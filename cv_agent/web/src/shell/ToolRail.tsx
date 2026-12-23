@@ -43,6 +43,8 @@ export default function ToolRail({ active, drawing, adjust, region, calibrated, 
       <dl className="keys">
         <dt>Click</dt><dd>select a tooth</dd><dt>Shift + click</dt><dd>join or remove a piece</dd><dt>Drag</dt><dd>move the image</dd>
         <dt>Wheel, right drag</dt><dd>zoom</dd><dt>Shift + drag</dt><dd>brightness and contrast</dd>
+        <dt>X</dt><dd>go to the X-ray, then:</dd><dt>Arrows</dt><dd>move the pointer, Shift: small steps</dd><dt>Enter</dt><dd>click, or press and release a tool</dd>
+        <dt>Shift + Enter</dt><dd>join or remove a piece</dd><dt>[ ]</dt><dd>contrast</dd><dt>, .</dt><dd>brightness</dd>
         <dt>V</dt><dd>select</dd><dt>D</dt><dd>draw canal, finish canal</dd><dt>Ctrl + S</dt><dd>save</dd>
         {ANNOTATION_TOOLS.map((t) => <div key={t.id}><dt>{t.shortcut}</dt><dd>{t.label.toLowerCase()}</dd></div>)}
       </dl>

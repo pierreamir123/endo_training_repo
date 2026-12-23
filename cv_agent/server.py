@@ -431,7 +431,7 @@ def final_event(folder, stopped=False):
     return {"type": "final", "result": sessions.read(folder / "result.json"),
             "script": content(Path(agent.latest_skill_script(str(folder)))),
             "search_log": content(folder / "search_log.md"), "plan": content(folder / "decision.md"),
-            "stopped": stopped, "run_id": folder.name}
+            "stopped": stopped, "run_id": folder.name, "export": (folder / "export").is_dir()}
 
 
 @app.get("/api/history")

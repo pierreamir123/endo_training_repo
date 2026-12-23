@@ -99,7 +99,7 @@ export type Event =
   | { type: "attempt"; n: number; result: Result }
   | { type: "images"; attempt: number; images: MapImage[] }
   | { type: "layers"; attempt: number; layers: Layer[] }
-  | { type: "final"; run_id?: string; result: Result | null; script: string; search_log: string; plan?: string; stopped?: boolean }
+  | { type: "final"; run_id?: string; result: Result | null; script: string; search_log: string; plan?: string; stopped?: boolean; export?: boolean }
   | { type: "error"; message: string };
 
 async function json<T>(r: Response): Promise<T> {
@@ -166,7 +166,6 @@ export type Status = { docker: boolean; llm: string; gemini: boolean };
 
 export const stopRun = (id: string) => fetch(`/api/cases/${id}/stop`, { method: "POST" }).then(json<{ stopping: boolean }>);
 export const getStatus = () => fetch("/api/status").then(json<Status>);
-export const getDoctor = (id: string) => fetch(`/api/doctor/${id}`).then(json<Doctor>);
 export const saveDoctor = (id: string, d: Doctor) =>
   fetch(`/api/cases/${id}/doctor`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) })
     .then(json<{ message: string }>);

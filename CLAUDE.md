@@ -121,10 +121,14 @@ Build plan: `plan/`.
 - `web/` — React 19 + Cornerstone3D 5 (Vite 8). Cornerstone shows the DICOM; click a tooth's mask to select it
   (hover highlights, shift+click joins split pieces), left-drag pan, right/wheel zoom, shift+drag W/L. Overlays
   (mask, instance outlines, canals, candidates, fast breaks) are an SVG layer whose transform is recomputed from
-  `imageToWorldCoords`+`worldToCanvas` on every camera change. Tab strip over the stage: X-ray + one tab per
-  image the agent wrote to `/case/maps/` (per attempt).
-  Agent activity UI (`Activity.tsx` + `frames.ts`): filmstrip of steps under the X-ray, status header, focus box, numbered
-  markers, replay, follow-agent camera. Built from the UI-only SSE events `call` / `result` (paired by tool-call id,
+  `imageToWorldCoords`+`worldToCanvas` on every camera change. The View list holds the X-ray and
+  every image the agent wrote to `/case/maps/` (per attempt). One screen, no modes: top bar, `shell/ToolRail`, X-ray, panel
+  with tabs `panels/CanalsPanel` | `AgentPanel` | `DentistPanel`, timeline. `state/run.ts` = pure reducer for every server event,
+  `record.ts` = the dentist's record (dirty, save, draft), `lines.ts` = every canal line with its source (tracer, agent,
+  dentist, refused), `styles/tokens.css` = the only place with hex colours. Tests: `npm test`. The X-ray works without a mouse (`keys.ts`, `onKey` in `Viewer.tsx`): X focuses
+  it, arrows move a pointer, Enter sends real mouse events there. The focus sits on `.xray`, not `.cs`: Cornerstone's key listener swallows Tab.
+  Agent activity UI (`Activity.tsx` + `frames.ts`): filmstrip of steps in the timeline, status bar, focus box, numbered
+  markers, replay, follow-agent camera; steps by agent in `panels/Steps.tsx`. Built from the UI-only SSE events `call` / `result` (paired by tool-call id,
   `agent.activity`); raw steps and tool names live under "Code and logs". A reload reconnects through the run journal. See cv_agent/docs/ARCHITECTURE.md for the case and run lifecycle.
   Needs the `events` npm package: vtk.js → xmlbuilder2 extends Node's EventEmitter (blank page without it).
 
@@ -164,7 +168,7 @@ Build plan: `plan/`.
   parallel threads: tools that change state hold one lock in `Reviewer.tools()`, `look` / `evidence` don't.
 - `team/llm.py` — reviewer model, chosen by `REVIEW_MODEL` (see the next entries) or `MODAL_API_URL`; none set = error. The agent SEES PNGs: deepagents `read_file`
   sends them as images; prompts tell lead + validator to look at `overlay.png` / `layers/probability.png`. Qwen / `modal_llm.py` (self-hosted vLLM) was removed.
-- `masks/sam.py` — SAM 2.1 small (`transformers`, general weights, not dental-tuned) for the Doctor tab's **Smart region (AI)**: include/exclude clicks → `POST /api/cases/{id}/mask/sam` returns a preview polygon (largest piece, holes dropped); Apply goes through the normal `paint_mask`, so it is the dentist's label only after Apply. Image embedding cached per image; `python -m masks.sam` = self-check (~0.5 GB VRAM, ~13 ms/click).
+- `masks/sam.py` — SAM 2.1 small (`transformers`, general weights, not dental-tuned) for the Dentist tab's **Smart region (AI)**: include/exclude clicks → `POST /api/cases/{id}/mask/sam` returns a preview polygon (largest piece, holes dropped); Apply goes through the normal `paint_mask`, so it is the dentist's label only after Apply. Image embedding cached per image; `python -m masks.sam` = self-check (~0.5 GB VRAM, ~13 ms/click).
 - `app/feedback.py` — approve → adapted script becomes `skills/canal-trace-<case>/`; correct → lesson line in
   `memory/AGENTS.md`; both save `training_data/<case>/` (image, `pseudo_mask.png`, tooth, meta). The mask is a
   **prediction, not a label** (approve/correct don't validate pixels): only the dentist's `doctor.json` traces are
@@ -181,7 +185,7 @@ Build plan: `plan/`.
   per-case consent box (`gemini_consent` in the run request → `roi.json`; off by default, reset on each upload): Google free
   tier may use inputs and its terms forbid clinical use. Thinking is off (`thinkingBudget: 0`: ~13 s instead of up to 56 s);
   18 s request timeout, overlapped with tracing and skipped after 22 s from run start; a 429 (quota) is not retried, the review just runs without Gemini.
-- Doctor tab: `POST /api/cases/{id}/doctor` saves traces + diagnosis to the case and `training_data/`. Same tab,
+- Dentist tab: `POST /api/cases/{id}/doctor` saves traces + diagnosis to the case and `training_data/`. Same tab,
   "Correct the segmentation": the dentist picks a class, clicks a polygon, Apply → `POST /api/cases/{id}/mask`
   (`mask_auto.npy` keeps the untouched model + GMM mask; `mask_edits.json` is replayed onto it, so undo/reset are free;
   teeth are re-split, so the tooth must be selected again). Saving writes `doctor_mask.png` (PRAD palette) to `training_data/` —

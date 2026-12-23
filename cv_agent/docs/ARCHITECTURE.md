@@ -6,9 +6,31 @@ Open the [editable workflow](workflow.excalidraw) in Excalidraw to edit the step
 
 ## Using History
 
-Start the single-process local app with `./cv_agent/run.ps1 -Build` from PowerShell. Open an X-ray, select a tooth, then choose **Analyse** or **quick trace**. Save doctor records explicitly before leaving the case. The URL includes an opaque local case ID. Refreshing it reopens the saved case and follows an active run. **History** lists current cases and read-only archives by time and case ID. Choose the current case to start another run. A historical run can be replayed without contacting a model.
+Start the single-process local app with `./cv_agent/run.ps1 -Build` from PowerShell. Open an X-ray, select a tooth, then choose **Analyse** or **Quick trace**. **Save** (or Ctrl+S) stores your traces, marks, roots and diagnosis. Unsaved work stays in this browser and is offered again after a reload. The URL includes an opaque local case ID. Refreshing it reopens the saved case and follows an active run. **History** lists current cases and read-only archives by time and case ID. Choose the current case to start another run. A historical run can be replayed without contacting a model.
 
-A completed review means the reviewer submitted a decision that passed the program checks. It does not establish clinical accuracy. A quick trace, a stopped run, a failed review and an outstanding mask retrace can all lack a completed decision. The findings panel and exported report indicate review status. The agents' model can receive images depending on provider settings. Gemini consent starts off on every reopen and is cleared on submission.
+A completed review means the reviewer submitted a decision that passed the program checks. It does not establish clinical accuracy. A quick trace, a stopped run, a failed review and an outstanding mask retrace can all lack a completed decision. The **Canals** tab and exported report indicate review status. The agents' model can receive images depending on provider settings. Gemini consent starts off on every reopen and is cleared on submission.
+
+## The screen
+
+| Part | Content |
+| --- | --- |
+| Top bar | history, open X-ray, tooth number, projection, save state, server state |
+| Tool rail | select, draw, adjust, measure, outline, mask, note, erase, list of keys |
+| X-ray | the film, the segmentation and one line per canal, coloured by who drew it: T tracer, A agent, D dentist, R refused |
+| **Canals** tab | one row per canal, items to check, report and ZIP |
+| **Agent** tab | Analyse, options, plan, and every step by agent with its code and answer |
+| **Dentist** tab | diagnosis, roots, feedback on the run, your canals, mask corrections, marks |
+| Timeline | what runs now, Stop, and the steps to replay |
+
+A quick trace has a report but no ZIP, because only agent runs write exports.
+
+### Without a mouse
+
+Press X to go to the X-ray. Arrow keys move a pointer (Shift: one pixel) and the image moves when the pointer reaches the edge. Enter clicks: it selects a tooth, adds a point or places a pin. Shift+Enter joins a piece. With a measuring or outline tool, Enter presses, the arrows drag and Enter releases. `[` and `]` change contrast; comma and dot change brightness. With **Adjust** on, Tab reaches each point of a line and the arrow keys move it. The **Keys** button lists all keys.
+
+### Web code
+
+`web/src/App.tsx` holds the layout and the screen's own state. `state/run.ts` reduces every server event, for live runs and replays alike. `record.ts` holds the save rules, `lines.ts` gives each canal line its source, `Viewer.tsx` draws over Cornerstone, `keys.ts` holds the keyboard rules, `panels/` and `shell/` hold the parts named above. Colours exist only in `styles/tokens.css`; a test enforces it.
 
 ## Ownership and recovery
 
@@ -16,7 +38,7 @@ A completed review means the reviewer submitted a decision that passed the progr
 - `app/sessions.py` snapshots inputs in `cases/<id>/runs/<id>-<run>/`. Each run has its own ROI, transcript when available, result, maps, layers and event journal. These local files contain sensitive data. They are ignored by Git and grow with each run. Treat backups like the source images.
 - The worker owns execution. Closing the browser detaches the viewer. Stop requests are cooperative. A lock prevents concurrent runs and input changes for one case in the single server process. Do not share the case directory across server processes.
 - The original POST stream and GET replay use the same timestamped events. The UI uses a single event handler for both. After a process restart, a truncated journal ends in an interruption warning. Model execution cannot resume from that journal. Start another analysis from the working case.
-- Older cases can show existing saved results, but missing events cannot be reconstructed. The first change snapshots an existing legacy result. Unsaved drawings, undo stacks, camera state and draft form values remain browser state.
+- Older cases can show existing saved results, but missing events cannot be reconstructed. The first change snapshots an existing legacy result. Unsaved traces, marks and notes are kept per case in the browser's `localStorage` until they are saved or discarded. Undo stacks and camera state are lost on reload.
 
 ## Masks
 
@@ -47,7 +69,7 @@ Optional MedSAM inference can supply a tooth-outline candidate when an estimated
 
 Run `python cv_agent/scripts/eval_medsam.py` in the `endo` environment for a local single-image comparison. The selected test tooth had baseline Dice 0.8731 and 0.8723 after eligible proposal additions. The candidate failed the existing size or protected-label check and was not applied. No pulp pixels were overwritten. This one image does not establish model performance, and the evaluation's full-tooth prompt differs from the root crop used during review.
 
-After a successful correction the viewer switches to the corrected mask and contours. **Before** shows the initial trace. **After** shows the latest corrected result. **Changes** marks additions in green and removals in red. Expand a root to see the reason and zoom to the tip. The run stores its own mask and change images. The original segmentation and doctor labels stay separate. New analyses start from the working case. Use the Doctor tab to make a correction part of the working case.
+After a successful correction the viewer switches to the corrected mask and contours. **Before** shows the initial trace. **After** shows the latest corrected result. **Changes** marks additions in green and removals in red. Expand a root to see the reason and zoom to the tip. The run stores its own mask and change images. The original segmentation and doctor labels stay separate. New analyses start from the working case. Use the **Dentist** tab, section **Mask**, to make a correction part of the working case.
 
 Each serialized edit saves its own attempt number and geometry before another tool can modify them. Run `node --test replay.test.mjs` in the web directory with Node 24 to check replay order.
 

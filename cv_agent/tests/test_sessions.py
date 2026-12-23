@@ -124,6 +124,7 @@ class HistoryTest(unittest.TestCase):
             saved = events(self.client.get(url))
             self.assertEqual([e["type"] for e in saved], ["step", "final"])
             self.assertTrue(saved[-1]["stopped"])
+            self.assertFalse(saved[-1]["export"])  # nothing written: the UI hides the ZIP link
             self.assertEqual(events(self.client.get(url)), saved)
         with patch.object(agent, "quick_case", side_effect=RuntimeError("failed")):
             self.assertEqual(events(self.client.post(self.url + "/run", json={"mode": "quick"}))[0]["type"], "error")

@@ -295,8 +295,16 @@ export default function App() {
     reset: () => meta && applyMask(() => undoMask(meta.id, "reset")),
   };
 
+  const started = useRef(false);
+  useEffect(() => { // the Analyse button is gone when the result opens: give keyboard users the open tab, not the top of the page
+    if (!started.current || phase === "running") return;
+    started.current = false;
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>(".tabs .on")?.focus();
+  }, [phase]);
+
   async function start(mode: "agent" | "quick") {
     if (!meta) return;
+    started.current = true;
     clearAnalysis(); setTab("agent"); setDrawing(false); setAdjust(false);
     patchRun({ phase: "running", t0: Date.now(), msg: mode === "agent" ? "Agent is searching for every canal…" : "Tracing with all methods…" });
     try {
@@ -366,15 +374,18 @@ export default function App() {
 
   const canRun = !locked && (phase === "ready" || phase === "done" || phase === "error") && picked.length > 0;
   useEffect(() => {
+    const toXray = () => document.querySelector<HTMLElement>(".xray")?.focus();
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!meta || region || question || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? "") || target?.closest("[role='dialog']")) return;
-      if (e.key.toLowerCase() === "d" && canDraw) { drawKey.current(); return; }
+      if (!meta || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? "") || target?.closest("[role='dialog']")) return;
+      if (e.key.toLowerCase() === "x") { setView("xray"); toXray(); return; }
+      if (region || question) return;
+      if (e.key.toLowerCase() === "d" && canDraw) { drawKey.current(); toXray(); return; }
       if (drawing) return;
       if (e.key.toLowerCase() === "v") { setAnnotationTool(""); setAdjust(false); return; }
       const item = ANNOTATION_TOOLS.find(x => x.shortcut?.toLowerCase() === e.key.toLowerCase());
       if (!item || (item.calibrated && !meta.mm_per_px)) return;
-      e.preventDefault(); setAnnotationTool(current => current === item.tool.toolName ? "" : item.tool.toolName); setView("xray"); setAdjust(false);
+      e.preventDefault(); setAnnotationTool(current => current === item.tool.toolName ? "" : item.tool.toolName); setView("xray"); setAdjust(false); toXray();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -395,13 +406,12 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand"><i className="dot" aria-hidden="true" /><span>Endo Canal</span></div>
-        <select className="history" aria-label="Case history" value="" onFocus={refreshHistory}
-          disabled={busy || phase === "uploading"} onChange={e => openHistoryCase(e.target.value)}>
-          <option value="" disabled>{archived ? "Archived" : "History"} {meta?.id.split("-")[0]}</option>
-          {entries.map(x => <option key={x.id} value={x.id}>
-            {new Date(x.started).toLocaleString()} / {x.id.split("-")[0]} / {x.mode}{x.id.includes("-") ? " (archive)" : ""}
-          </option>)}
-        </select>
+        <span onFocus={refreshHistory}>{/* buttons, not a select: there the first arrow key would already open another case */}
+          <Menu className="ghost" title="Earlier cases and runs" disabled={busy || phase === "uploading"} label={`${archived ? "Archived" : "History"} ${meta?.id.split("-")[0] ?? ""}`}>
+            {(close) => <div className="cases">{entries.map((x) => <button key={x.id} type="button" aria-current={x.id === meta?.id || undefined} onClick={() => { close(); openHistoryCase(x.id); }}>
+              <span>{new Date(x.started).toLocaleString()}</span><small>{x.id.split("-")[0]}, {x.mode}{x.id.includes("-") ? ", archive" : ""}</small></button>)}
+              {!entries.length && <p className="empty">No earlier cases.</p>}</div>}
+          </Menu></span>
         <button className="ghost" disabled={busy || phase === "running" || phase === "uploading"} onClick={() => fileRef.current?.click()}><Icon name="open" />Open X-ray</button>
         <input ref={fileRef} type="file" accept=".dcm,.jpg,.jpeg,.png" hidden onChange={(e) => onFile(e.target.files?.[0])} />
         {meta && <>

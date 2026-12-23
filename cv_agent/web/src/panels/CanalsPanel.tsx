@@ -45,7 +45,7 @@ const SOURCE = { tracer: "Tracer", agent: "Agent", dentist: "You", refused: "Ref
 /** every canal as a row, by root: who drew it, its length, its flag and how far it is from the dentist's own trace */
 export default function CanalsPanel({ lines, traces, r, meta, items, sel, pick, setHot, final, switches, onDraw, onFeedback }: {
   lines: Line[]; traces: Doctor["traces"]; r: Result | null; meta: Meta; items: Finding[]; sel: string | null; pick: (id: string | null) => void; setHot: (id: string | null) => void;
-  final: { run_id?: string; script: string; search_log: string; plan?: string } | null;
+  final: { run_id?: string; script: string; search_log: string; plan?: string; export?: boolean } | null;
   switches: ReactNode; onDraw: (() => void) | null; onFeedback: (() => void) | null;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -137,14 +137,14 @@ export default function CanalsPanel({ lines, traces, r, meta, items, sel, pick, 
       {r && <ResultNotes r={r} final={final} />}
       {r && final && <div className="bar">
         <a className="export" href={`/api/cases/${final.run_id ?? meta.id}/report.pdf`} download>Report (PDF)</a>
-        <a className="export" href={`/api/cases/${final.run_id ?? meta.id}/export.zip`} download>Masks, traces, measurements (ZIP)</a>
+        {final.export !== false && <a className="export" href={`/api/cases/${final.run_id ?? meta.id}/export.zip`} download>Masks, traces, measurements (ZIP)</a>}
         {onFeedback && r.review_status !== "pending_retrace" && <button type="button" className="ghost" onClick={onFeedback}>Approve or correct this run</button>}
       </div>}
     </div>
   );
 }
 
-type Final = { run_id?: string; script: string; search_log: string; plan?: string };
+type Final = { run_id?: string; script: string; search_log: string; plan?: string; export?: boolean };
 
 /** how the count and the search came about: closed until asked for */
 function ResultNotes({ r, final }: { r: Result; final: Final | null }) {

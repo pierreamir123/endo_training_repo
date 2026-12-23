@@ -6,6 +6,7 @@ import { ANNOTATION_TOOLS } from "./annotationTools";
 import { useDrag } from "@use-gesture/react";
 import { snapTrace, type Canal, type Stack, type EditEv, type Layer, type Meta, type ProbTrace, type Proposal, type Result } from "./api";
 import { splice } from "./store";
+import { move, windowKey } from "./keys";
 import { PAIRED, type Mark } from "./frames";
 import type { Plot } from "./plot";
 import type { Line } from "./lines";
@@ -27,7 +28,7 @@ function ProbLine({ t, cls }: { t: ProbTrace; cls: string }) {
 }
 
 // Mouse: click a tooth = select it (shift+click adds/removes a piece), left-drag = pan, right-drag / wheel = zoom,
-// shift+left-drag = window/level.
+// shift+left-drag = window/level. Keyboard: see onKey.
 const RE = "endo-re", VP = "endo-vp", TG = "endo-tg";
 let ready: Promise<void> | null = null;
 function setup() {
@@ -166,19 +167,63 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
   // dragging a vertex: the stretch around it follows the darkest line to the cursor (debounced server call), released = committed
   const [prev, setPrev] = useState<{ id: string; path: [number, number][] } | null>(null);
   const timer = useRef(0);
-  const bind = useDrag(({ args: [cid, i], xy: [cx, cy], last, event }) => {
+  const landed = useRef<{ id: string; p: [number, number] } | null>(null); // where the arrow keys dropped a vertex
+  const bind = useDrag(({ args: [cid, i], xy: [cx, cy], movement, last, event }) => {
     event.stopPropagation();
+    const byKey = event.type.startsWith("key");
+    if (byKey) { // the handle stays put until the drop, so its own place plus the movement is the target
+      const r = (event.target as Element).getBoundingClientRect();
+      [cx, cy] = [r.left + r.width / 2 + movement[0], r.top + r.height / 2 + movement[1]];
+    }
     const c = handles?.find((h) => h.id === cid), p = pixelAtXY(cx, cy);
     if (!c || !p || !meta) return;
     const a = Math.max(0, i - K), b = Math.min(c.points.length - 1, i + K);
     const wp = i === a ? [p, c.points[b]] : i === b ? [c.points[a], p] : [c.points[a], p, c.points[b]];
     const go = () => snapTrace(meta.id, wp).then((leg) => {
       const path = splice(c.points, i, K, leg);
-      if (last) { onTraceEdit?.(cid, path); setPrev(null); } else setPrev({ id: cid, path });
+      if (last) { if (byKey) landed.current = { id: cid, p }; onTraceEdit?.(cid, path); setPrev(null); } else setPrev({ id: cid, path });
     }).catch(() => setPrev(null));
     clearTimeout(timer.current);
     if (last) go(); else timer.current = window.setTimeout(go, 80);
-  }, { pointer: { capture: true } });
+  }, { pointer: { capture: true }, keyboardDisplacement: 4 });
+  useEffect(() => { // the edited trace has new vertices: keep the focus on the one that was moved
+    const at = landed.current;
+    if (!at) return;
+    landed.current = null;
+    const far = (c: Element) => Math.hypot(+c.getAttribute("cx")! - at.p[0], +c.getAttribute("cy")! - at.p[1]);
+    [...document.querySelectorAll<SVGElement>(`.handle[data-canal="${at.id}"]`)].sort((a, b) => far(a) - far(b))[0]?.focus();
+  }, [handles]);
+
+  // Without a mouse: the arrows move a pointer over the image and Enter clicks there. The keys send real mouse events, so
+  // tooth selection, drawing, pins and the Cornerstone tools need no second code path. With a tool, Enter presses, then releases.
+  const [ptr, setPtr] = useState<[number, number] | null>(null); // px inside the stage; null = not in use
+  const [pressed, setPressed] = useState(false);
+  const mouse = (type: string, [x, y]: [number, number], buttons: number, shiftKey = false) => {
+    const r = el.current!.getBoundingClientRect();
+    el.current!.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, button: 0, buttons, shiftKey, clientX: r.left + x, clientY: r.top + y }));
+  };
+  const release = () => { if (pressed && ptr) mouse("mouseup", ptr, 0); setPressed(false); };
+  useEffect(() => { if (!annotationTool) release(); }, [annotationTool]); // eslint-disable-line
+  function onKey(e: React.KeyboardEvent) {
+    const vp = vpRef.current, box = el.current;
+    if (!vp || !box || !imageId.current || e.ctrlKey || e.metaKey || e.altKey) return;
+    const at = ptr ?? [box.clientWidth / 2, box.clientHeight / 2] as [number, number];
+    const next = move(at, e.key, e.shiftKey, box.clientWidth, box.clientHeight);
+    const range = vp.getProperties().voiRange, voi = range && windowKey(range, e.key);
+    if (next) {
+      if (next.pan[0] || next.pan[1]) {
+        const [x, y] = vp.getPan();
+        vp.setPan([x + next.pan[0], y + next.pan[1]]); vp.render(); onUserCamera?.();
+      }
+      setPtr(next.p); mouse("mousemove", next.p, pressed ? 1 : 0);
+    } else if (e.key === "Enter" || e.key === " ") {
+      setPtr(at);
+      if (e.repeat) { /* one press, one click */ }
+      else if (pressed) release();
+      else { mouse("mousedown", at, 1, e.shiftKey); if (annotationTool) setPressed(true); else mouse("mouseup", at, 0, e.shiftKey); }
+    } else if (voi) { vp.setProperties({ voiRange: voi }); vp.render(); } else return;
+    e.preventDefault();
+  }
   const toothAt = (e: React.MouseEvent): number | null => {
     const p = pixelAt(e);
     if (!meta || !p) return null;
@@ -194,6 +239,7 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
       if (!alive) return;
       const re = new RenderingEngine(RE);
       re.enableElement({ viewportId: VP, type: Enums.ViewportType.STACK, element, defaultOptions: { background: [0.02, 0.03, 0.05] } });
+      element.removeAttribute("tabindex"); // set by Cornerstone; without it a click focuses the parent
       const vp = re.getViewport(VP) as Types.IStackViewport;
       vpRef.current = vp;
       const nextImageId = `wadouri:${location.origin}/api/cases/${meta.id}/image.dcm`;
@@ -297,11 +343,21 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
   const poly = (o: [number, number][]) => o.map((p) => p.join(",")).join(" ");
   return (
     <div className="viewer">
+      {/* the focus sits on a parent: Cornerstone's own key listener on .cs swallows every key, Tab too */}
+      <div className="xray" tabIndex={0} role="application" aria-label="X-ray" aria-describedby="xray-keys"
+        onKeyDown={onKey}
+        onFocus={(e) => {
+          if (!e.currentTarget.matches(":focus-visible")) return;
+          const c: [number, number] = [e.currentTarget.clientWidth / 2, e.currentTarget.clientHeight / 2];
+          setPtr(c); mouse("mousemove", c, 0);
+        }}
+        onBlur={() => { release(); setPtr(null); setHover(null); }}>
       <div
         ref={el}
         className={`cs ${drawing ? "draw" : hover != null ? "pick" : ""}`}
         onContextMenu={(e) => e.preventDefault()}
         onMouseMove={(e) => {
+          if (e.nativeEvent.isTrusted && ptr) { release(); setPtr(null); }
           if (!e.buttons) { setHover(toothAt(e)); return; }
           const d = down.current;  // a left drag past the click threshold, or a right/middle drag, is a pan or zoom
           if (e.buttons !== 1 || (d && Math.hypot(e.clientX - d[0], e.clientY - d[1]) >= 4)) onUserCamera?.();
@@ -320,6 +376,7 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
           if (id != null) onPick(id, e.shiftKey || e.ctrlKey || e.metaKey);
         }}
       />
+      </div>
       {meta && (
         <svg className="layer">
           <g transform={m}>
@@ -436,7 +493,7 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
             })}
             {prev && <polyline points={poly(prev.path)} className="doc draft" />}
             {handles?.map((h) => h.points.map((p, i) => (i % K === 0 || i === h.points.length - 1) && (
-              <circle key={`${h.id}${i}`} cx={p[0]} cy={p[1]} r={fb * 0.3} className="handle" {...bind(h.id, i)} />
+              <circle key={`${h.id}${i}`} cx={p[0]} cy={p[1]} r={fb * 0.3} className="handle" data-canal={h.id} tabIndex={0} role="button" aria-label={`${h.id}, point ${i + 1} of ${h.points.length}. Arrow keys move it.`} {...bind(h.id, i)} />
             )))}
             {closed && draft.length > 2 ? <polygon points={poly(draft)} className="doc draft" fillOpacity={0.15} /> : <polyline points={poly(draft)} className="doc draft" />}
             {pins?.map((p, i) => {
@@ -452,6 +509,11 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
           </g>
         </svg>
       )}
+      {ptr && <i className={`keyptr ${pressed ? "down" : ""}`} style={{ left: ptr[0], top: ptr[1] }} aria-hidden="true" />}
+      <p id="xray-keys" className={ptr ? "keyhint" : "sr"} role="status">
+        {!ptr ? "Arrow keys move the pointer, Enter clicks." : pressed ? "Arrow keys drag. Enter releases."
+          : annotationTool ? "Arrow keys move. Enter presses, Enter again releases." : drawing ? "Arrow keys move. Enter adds a point."
+          : hover != null ? "Tooth here. Enter selects it, Shift + Enter joins it." : "Arrow keys move the pointer. Shift: small steps."}</p>
     </div>
   );
 }

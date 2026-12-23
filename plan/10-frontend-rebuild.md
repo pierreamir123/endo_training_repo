@@ -147,8 +147,10 @@ browser check with a public case, commit. The app must work after each task.
 - Report and export links stay in the Canals tab, because the Dentist tab is closed for archived runs.
 
 ### 7. Finish
-- [ ] Keyboard-only pass: open a case, select a tooth, run the quick trace, step through canals, save.
-- [ ] Go through the list below, delete the old files, update `docs/ARCHITECTURE.md` and `CLAUDE.md`.
+- [x] Keyboard-only pass: open a case, select a tooth, run the quick trace, step through canals, save.
+- [x] Go through the list below, delete the old files, update `docs/ARCHITECTURE.md` and `CLAUDE.md`.
+
+- `App.tsx` did not end as layout only: it still holds the view state. `state/view.ts`, `TopBar`, `Stage` and `Timeline` were not split out.
 
 ## Nothing may be lost
 
