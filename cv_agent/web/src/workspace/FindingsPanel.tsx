@@ -201,6 +201,7 @@ export default function FindingsPanel({ r, meta, items, sel, pick, setHot, final
       <p className="disclaimer">Hidden canals are candidates from one 2-D view. Working length is a planning estimate — confirm with an apex locator / radiograph.</p>
 
       {final && <a className="export" href={`/api/cases/${final.run_id ?? caseId}/report.pdf`} download>Export report (PDF)</a>}
+      {final && <a className="export" href={`/api/cases/${final.run_id ?? caseId}/export.zip`} download>Export masks, traces and measurements (ZIP)</a>}
       {final && r.review_status !== "pending_retrace" && !caseId.includes("-") && <div className="feedback">
         {sent ? <div className="sent">{sent}</div> : fb === "" ? (
           <>

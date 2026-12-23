@@ -495,7 +495,7 @@ button.primary:not(:disabled):hover { filter: brightness(1.1); }
 .ring b { font: 600 12px var(--mono); color: var(--text); } .ring small { font-size: 8.5px; color: var(--dim); }
 .curve { display: flex; align-items: center; gap: 7px; margin-top: 3px; }
 .curve .track { position: relative; width: 84px; flex: 0 1 84px; height: 5px; border-radius: 3px;
-  background: linear-gradient(90deg, #3ddc84 0 11%, #f0b429 11% 44%, #ff6b6b 44%); opacity: .9; }
+  background: linear-gradient(90deg, #3ddc84 0 22%, #f0b429 22% 67%, #ff6b6b 67%); opacity: .9; }
 .curve i { position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 2px solid #0b1016; transform: translate(-50%, -50%); }
 .curve small { font-size: 10.5px; color: var(--dim); white-space: nowrap; }
 .rh { background: linear-gradient(90deg, rgba(63, 182, 201, .14), #111821 70%); }

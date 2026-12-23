@@ -27,7 +27,7 @@ export default function CodeRuns({ frames, meta, cur, hl, show }: {
           <details key={f.id} className={`cr ${f.status} ${on ? "on" : ""}`} open={on || k === runs.length - 1}>
             <summary>
               <span className="n">{k + 1}</span><span className="ic" aria-hidden="true">{f.icon}</span>
-              <b>{f.call.agent ? "CV engineer · " : ""}{f.title}</b>
+              <b>{f.call.agent ? `${f.call.agent} · ` : ""}{f.title}</b>
               <em>{f.t1 == null ? "running…" : f.status === "refused" ? "failed" : "done"}</em>
             </summary>
             <div className="crbody">

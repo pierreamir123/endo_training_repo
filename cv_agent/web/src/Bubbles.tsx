@@ -29,7 +29,7 @@ export default function Bubbles({ frames, running }: { frames: Frame[]; running:
             <span className="btext">
               <b>{f.title}</b>
               <small>
-                {f.call.agent ? "CV engineer · " : ""}{f.t1 == null ? `${live.length > 1 ? `parallel ${idx + 1}/${live.length} · ` : ""}working ${secs(now - f.t0)}` : f.status === "refused" ? `refused · ${f.note}` : "done"}
+                {f.call.agent ? `${f.call.agent} · ` : ""}{f.t1 == null ? `${live.length > 1 ? `parallel ${idx + 1}/${live.length} · ` : ""}working ${secs(now - f.t0)}` : f.status === "refused" ? `refused · ${f.note}` : "done"}
               </small>
             </span>
             {f.t1 == null && <span className="spin" />}
