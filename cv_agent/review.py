@@ -83,6 +83,8 @@ class Reviewer:
         self.staging = False
         self.pending_mask = self.trace_edited = False
         self.calls = 0  # tool calls used so far
+        self.board, self.acting = None, None  # states.Board gates for the agent team; acting = the root of the caller
+        self.mask_changed, self.tooth_px0, self.backup = 0, int(self.tooth.sum()), None
         self.mask_open = False  # True = phase 0 (fix the tooth outline at every apex) is not done: no canal edit, no decision yet
         self.looks = 0  # new look pictures so far; before the first cv-engineer job only LOOK_PHASE are allowed
         self.notes = []  # what the agents wrote down with note(): the history keeps only the newest pictures
@@ -272,12 +274,18 @@ class Reviewer:
     LOOK_PHASE = 6  # includes three supplied apical views
     MAX_FAILS = 3  # a weak model resent the same refused set_trace 80 times; after this many refusals in a row it must decide
 
-    def guarded(self, key, fn, cid=None):
+    def guarded(self, key, fn, cid=None, root=None):
         """run an edit; refuse a resend of a refused call, and stop edits after MAX_FAILS refusals in a row.
         Every call also leaves one event (what was tried, what happened) for the live UI."""
         line = lambda: next((x["centreline"] for x in self.result["canals"] if x["id"] == cid), None)  # noqa: E731
         before, self.kinks, self.rejected_path = line(), [], None
-        out = self._guarded(key, fn)
+        out = self.board and self.board.refuse(key[0], cid, root, self.acting)
+        if not out:
+            redo = self.board is not None and cid is not None and before is not None and self.board.is_redo(cid)
+            old = copy.deepcopy(self.result["canals"]) if redo else None
+            out = self._guarded(key, fn)
+            if redo and not out.startswith("Rejected"):
+                out = self._keep_if_better(cid, old, out)
         rej = out.startswith("Rejected") or (cid is not None and line() == before)  # "No candidate R9" etc. changed nothing either
         names = {"set": "set_trace", "acc": "accept_candidate", "del": "delete_trace", "mask": "edit_mask", "move": "move_point",
                  "ext": "extend_trace", "trim": "trim_trace"}
@@ -289,6 +297,16 @@ class Reviewer:
     PHASE0 = ("Rejected: PHASE 0 first. The tooth outline (blue) must be checked at every root apex before any canal work. Look at each apical "
               "third; where the root continues past the outline, call extend_root(canal_id, to_x, to_y) with the real apex point (the code draws "
               "the missing root tip and re-runs the tracer); where it already reaches the tip, call mask_ok(reason). Then trace.")
+
+    def _keep_if_better(self, cid, old, out):
+        """a redo that shows less dark line or raises a new check flag is undone"""
+        was, now = next(c for c in old if c["id"] == cid), self._canal(cid)
+        if now and (self.support(now["centreline"]) < self.support(was["centreline"]) - 0.02
+                    or len(self.check_flags(now)) > len(self.check_flags(was))):
+            self.result["canals"] = old
+            self._save()
+            return f"Rejected: the redrawn {cid} was worse than before (less dark line or a new check), so the old one is kept."
+        return out
 
     def _guarded(self, key, fn):
         if self.pending_mask and key[0] not in ("mask", "extend_root"):
@@ -548,6 +566,10 @@ class Reviewer:
         h, w = self.mask.shape
         if any(len(p) != 2 or not (0 <= p[0] < w and 0 <= p[1] < h) for p in polygon):
             return "Rejected: polygon outside the image."
+        ys, xs = np.nonzero(self.tooth)
+        pad = 260  # extend_root's reach: a missing root tip lies outside the present outline
+        if len(xs) and any(not (xs.min() - pad <= x <= xs.max() + pad and ys.min() - pad <= y <= ys.max() + pad) for x, y in polygon):
+            return "Rejected: polygon outside the tooth's surroundings."
         area = np.zeros(self.gray.shape, np.uint8)
         cv2.fillPoly(area, [np.asarray(polygon, np.int32)], 1)
         a = area.astype(bool)
@@ -560,8 +582,11 @@ class Reviewer:
         n = int(hit.sum())
         if not n:
             return "Rejected: no eligible pixels changed."
-        if n > 0.1 * self.tooth.sum():
-            return "Rejected: that changes over 10% of the tooth. Draw a tight polygon around the wrong part only."
+        if self.mask_changed + n > 0.1 * self.tooth_px0:
+            return "Rejected: that changes over 10% of the tooth in total. Draw a tight polygon around the wrong part only."
+        if not self.pending_mask:
+            self.backup = (self.mask.copy(), self.tooth.copy(), self.mask_changed)
+        self.mask_changed += n
         if label == "tooth":
             self.tooth[hit] = op == "add"
             self.mask[hit] = 1 if op == "add" else 0
@@ -625,6 +650,25 @@ class Reviewer:
         return out.replace("Call retrace() to run the tracer again on the corrected mask.", "") + outcome
 
     def retrace(self):
+        out = self._retrace()
+        if out.startswith("Rejected") and self.backup:
+            self._restore_mask()
+            out += " The previous outline is restored."
+        return out
+
+    def _restore_mask(self):
+        self.mask, self.tooth, self.mask_changed = self.backup
+        self.backup, self.pending_mask = None, False
+        files = []
+        for name, a in (("mask", self.mask), ("tooth", self.tooth.astype(np.uint8))):
+            np.save(os.path.join(self.d, f"{name}_ai.npy"), a)
+            buf = io.BytesIO()
+            np.save(buf, a)
+            files.append((f"/case/{name}.npy", buf.getvalue()))
+        if self.sb:
+            self.sb.upload_files(files)
+
+    def _retrace(self):
         files = []
         for src, dst in (("mask_ai.npy", "mask.npy"), ("tooth_ai.npy", "tooth.npy")):
             p = os.path.join(self.d, src)
@@ -665,7 +709,7 @@ class Reviewer:
         self.pairs.clear()
         self.stack_cands.clear()
         self.tried.clear()
-        self.fails = 0
+        self.fails, self.backup = 0, None
         self.result = new | {"ai_mask": True}
         self.changes.append("re-ran the tracer on the edited mask (earlier trace edits replaced)")
         if not self.staging:
@@ -1124,8 +1168,9 @@ def demo():
     r.sb = Mock()
     r.sb.upload_files.return_value = []
     r.sb.execute.return_value.exit_code = 1
-    assert r.retrace().startswith("Rejected") and r.pending_mask
+    assert r.retrace().startswith("Rejected") and not r.pending_mask and (r.mask == 7).sum() == 0  # failed retrace restores
     r.sb.download_files.assert_not_called()
+    r.edit_mask("add", "pulp", [[140, 60], [180, 60], [180, 100], [140, 100]], "chamber again")
     r.sb.execute.return_value.exit_code = 0
     r.sb.download_files.return_value = [Mock(content=json.dumps(r.result))]
     assert r.retrace().startswith("Tracer re-run") and not r.pending_mask and not r.stack_cands

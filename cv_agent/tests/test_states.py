@@ -1,0 +1,147 @@
+"""Per-root hand-ins and code-enforced gates (plan/02-workflow.md). No models."""
+import copy
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from review import Reviewer  # noqa: E402
+from states import Board  # noqa: E402
+
+PATH = [[150, 60], [165, 190], [150, 340]]
+
+
+def reviewer(roots=(1,)):
+    d = tempfile.mkdtemp()
+    img = np.full((400, 300), 160, np.uint8)
+    cv2.polylines(img, [np.array(PATH, np.int32)], False, 90, 7)
+    cv2.imwrite(os.path.join(d, "image.png"), img)
+    tooth = np.zeros(img.shape, np.uint8)
+    tooth[30:370, 80:230] = 1
+    np.save(os.path.join(d, "mask.npy"), tooth)
+    np.save(os.path.join(d, "tooth.npy"), tooth)
+    with open(os.path.join(d, "roi.json"), "w") as f:
+        json.dump({"mm_per_px": 0.02}, f)
+    return Reviewer(d, {"canals": [], "roots": [{"root": n, "name": f"root {n}"} for n in roots],
+                        "axis": {"crown_xy": [150, 30], "apex_xy": [150, 370]}})
+
+
+def to_trace(board):
+    for root in board.roots:
+        board.record_mask(root)
+        board.record_mask_review(root, "accept")
+
+
+class BoardTest(unittest.TestCase):
+    def test_trace_refused_before_masks_done(self):
+        r = reviewer()
+        r.board = Board([1])
+        out = r.guarded(("set", "C1"), lambda: r.set_trace("C1", 1, PATH, "x"), "C1")
+        self.assertTrue(out.startswith("Rejected"), out)
+        to_trace(r.board)
+        out = r.guarded(("set", "C1", 2), lambda: r.set_trace("C1", 1, PATH, "x"), "C1")
+        self.assertFalse(out.startswith("Rejected"), out)
+
+    def test_out_of_turn_refused(self):
+        b = Board([1])
+        self.assertTrue(b.record_report(1, []).startswith("Rejected"))
+        self.assertTrue(b.record_mask_review(1, "accept").startswith("Rejected"))
+        self.assertEqual(b.state[1], "mask")
+
+    def test_stops_at_round_three(self):
+        b = Board([1])
+        for _ in range(3):
+            b.record_mask(1)
+            b.record_mask_review(1, "redo", "tip short")
+        self.assertEqual(b.state[1], "engineer")
+        for _ in range(3):
+            b.record_report(1, [("C1", "drawn", "dark line")])
+            b.record_review(1, [("C1", "redo", "stops short")])
+        self.assertEqual(b.state[1], "anatomy")
+        b.record_anatomy(1, [("C1", "accept", "")])
+        self.assertIsNone(b.done_blocker())
+        self.assertEqual(b.status()["C1"], ("flagged", "stops short"))
+
+    def test_accepted_canal_is_reviewed_and_blocker_names_open_roots(self):
+        b = Board([1, 2])
+        to_trace(b)
+        b.record_report(1, [("C1", "drawn", "x")])
+        b.record_review(1, [("C1", "accept", "")])
+        b.record_anatomy(1, [("C1", "accept", "")])
+        self.assertIn("root 2", b.done_blocker())
+        self.assertEqual(b.status()["C1"][0], "reviewed")
+
+    def test_other_root_refused(self):
+        r = reviewer((1, 2))
+        r.board = Board([1, 2])
+        to_trace(r.board)
+        r.acting = 2
+        out = r.guarded(("set", "C1"), lambda: r.set_trace("C1", 1, PATH, "x"), "C1", root=1)
+        self.assertIn("root 1", out)
+        self.assertEqual(r.result["canals"], [])
+
+    def test_worse_redo_restored(self):
+        r = reviewer()
+        r.set_trace("C1", 1, PATH, "x")
+        good = copy.deepcopy(r.result["canals"])
+        r.board = Board([1])
+        to_trace(r.board)
+        r.board.record_report(1, [("C1", "drawn", "x")])
+        r.board.record_review(1, [("C1", "redo", "check the middle")])
+        out = r.guarded(("set", "C1"), lambda: r.set_trace("C1", 1, [[105, 60], [105, 340]], "moved", snap=False), "C1", root=1)
+        self.assertTrue(out.startswith("Rejected"), out)
+        self.assertEqual(r.result["canals"], good)
+
+    def test_only_redo_canals_editable(self):
+        r = reviewer()
+        r.set_trace("C1", 1, PATH, "x")
+        r.board = Board([1])
+        to_trace(r.board)
+        r.board.record_report(1, [("C1", "drawn", "x"), ("C2", "drawn", "y")])
+        r.board.record_review(1, [("C1", "accept", ""), ("C2", "redo", "wrong")])
+        out = r.guarded(("del", "C1"), lambda: r.delete_trace("C1", "x"), "C1")
+        self.assertTrue(out.startswith("Rejected"), out)
+
+
+class MaskGateTest(unittest.TestCase):
+    square = staticmethod(lambda x, y, s: [[x, y], [x + s, y], [x + s, y + s], [x, y + s]])
+
+    def test_mask_edit_outside_tooth_refused(self):
+        r = reviewer()
+        r.mask[0:10, 0:10] = 1
+        self.assertTrue(r.edit_mask("erase", "tooth", self.square(285, 385, 10), "x").startswith("Rejected"))
+
+    def test_total_mask_change_limit(self):
+        r = reviewer()  # tooth 340 x 150 = 51000 px, 10% = 5100
+        r.staging = True
+        self.assertIn("px changed", r.edit_mask("erase", "tooth", self.square(80, 30, 60), "x"))
+        out = r.edit_mask("erase", "tooth", self.square(170, 30, 59), "x")
+        self.assertIn("10%", out)
+
+    def test_failed_retrace_restores(self):
+        r = reviewer()
+        r.staging, r.quick = True, "trace"
+
+        class Box:
+            def upload_files(self, files):
+                return []
+
+            def execute(self, cmd):
+                return type("R", (), {"exit_code": 1})()
+
+        r.sb = Box()
+        before = r.tooth.copy()
+        r.edit_mask("erase", "tooth", self.square(80, 30, 40), "x")
+        self.assertTrue(r.retrace().startswith("Rejected"))
+        np.testing.assert_array_equal(r.tooth, before)
+        self.assertFalse(r.pending_mask)
+        self.assertEqual(r.mask_changed, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
