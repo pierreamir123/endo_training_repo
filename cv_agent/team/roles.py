@@ -2,7 +2,7 @@
 import os
 import re
 
-SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skills")
+from paths import SKILLS
 
 ROLE_SKILLS = {
     "engineer": ["cv-engineer", "canal-trace", "trace-lab", "trace-edit", "root-measurement"],

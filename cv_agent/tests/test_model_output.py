@@ -3,9 +3,9 @@ import unittest
 from types import SimpleNamespace
 from langchain_core.messages import AIMessage
 
-from model_output import output_problem
-from agent_tools import retry_loops
-from llm import fix_todo_args
+from team.model_output import output_problem
+from team.agent_tools import retry_loops
+from team.llm import fix_todo_args
 
 
 class ModelOutputTests(unittest.TestCase):

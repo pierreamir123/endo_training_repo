@@ -151,10 +151,9 @@ def refine(gray, probs):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from PIL import Image
 
-    from segment import REPO, segment_probs
+    from masks.segment import REPO, segment_probs
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 15
     stems = [ln.split()[0] for ln in open(os.path.join(REPO, "segmentation_model", "splits.txt")) if ln.split()[1:] == ["test"]][:n]
     cls = {1: "tooth", 2: "bone", 3: "RCF", 7: "pulp"}

@@ -18,6 +18,8 @@ import deepagents.backends.sandbox as _ds
 _ds._READ_COMMAND_TEMPLATE = _ds._READ_COMMAND_TEMPLATE.replace("MAX_BINARY_BYTES = 500 * 1024", "MAX_BINARY_BYTES = 5 * 1024 * 1024")
 assert "5 * 1024 * 1024" in _ds._READ_COMMAND_TEMPLATE
 
+from paths import SKILLS
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMAGE = "endo-cv-sandbox:3"  # :2 = + SimpleITK, skan; :3 = + scikit-learn
 PY_START = ("import ", "from ", "# ", "#!/usr/bin/env python")
@@ -46,7 +48,7 @@ class DockerSandbox(BaseSandbox):
             "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--memory", "3g", "--cpus", "2", "--pids-limit", "128",
             "--tmpfs", "/case:rw,size=512m,uid=1000", "--tmpfs", "/tmp:rw,size=256m,uid=1000",
-            "-v", f"{os.path.join(HERE, 'skills')}:/skills:ro",
+            "-v", f"{SKILLS}:/skills:ro",
             IMAGE, "sleep", "360" if deadline else "infinity"], check=True, capture_output=True, timeout=self._limit(20))
 
     _full = threading.local()  # set while read() runs: its output is a JSON envelope that must not be cut

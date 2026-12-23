@@ -2,7 +2,7 @@
 import json
 from collections import deque
 
-from run_budget import Budget
+from team.run_budget import Budget
 
 RUN_LIMIT = 600
 MAX_TURNS = 36

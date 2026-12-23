@@ -10,8 +10,8 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from review import Reviewer  # noqa: E402
-from states import Board  # noqa: E402
+from tracing.review import Reviewer  # noqa: E402
+from tracing.states import Board  # noqa: E402
 
 PATH = [[150, 60], [165, 190], [150, 340]]
 

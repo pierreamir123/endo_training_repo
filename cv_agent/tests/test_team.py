@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import team  # noqa: E402
-from states import Board  # noqa: E402
+from team import team  # noqa: E402
+from tracing.states import Board  # noqa: E402
 from test_states import PATH, reviewer, to_trace  # noqa: E402
 
 EDITS = {"set_trace", "move_point", "extend_trace", "trim_trace", "accept_candidate", "delete_trace", "edit_mask",

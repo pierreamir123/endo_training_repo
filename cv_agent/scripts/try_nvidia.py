@@ -14,8 +14,8 @@ from PIL import Image
 from scipy import ndimage
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import agent
-from llm import REPO
+from team import agent
+from team.llm import REPO
 
 os.environ["REVIEW_MODEL"] = "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"
 

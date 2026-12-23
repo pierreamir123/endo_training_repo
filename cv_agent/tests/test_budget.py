@@ -10,11 +10,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import agent
-import sessions
+from team import agent
+from app import sessions
 from langchain_core.messages import AIMessage, ToolMessage
-from run_budget import Budget, EXPLORE, PLAN_END, TimedReview
-from review_checks import findings
+from team.run_budget import Budget, EXPLORE, PLAN_END, TimedReview
+from tracing.review_checks import findings
 
 
 class TimingTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class TimingTests(unittest.TestCase):
         future = Mock()
         future.result.side_effect = TimeoutError
         future.done.return_value = False
-        with patch("run_budget.time.monotonic", side_effect=[0, 21.9, 21.9, 22]):
+        with patch("team.run_budget.time.monotonic", side_effect=[0, 21.9, 21.9, 22]):
             with self.assertRaises(TimeoutError):
                 budget.wait(future, 22, timeout=22)
         self.assertAlmostEqual(future.result.call_args.kwargs["timeout"], 0.1)

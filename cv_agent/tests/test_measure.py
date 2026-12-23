@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import measure  # noqa: E402
+from metrics import measure  # noqa: E402
 
 
 def film(points, width=7, dark=60):

@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from fuse import fuse  # noqa: E402
+from masks.fuse import fuse  # noqa: E402
 
 
 def box(x0, y0, x1, y1, shape=(400, 600)):

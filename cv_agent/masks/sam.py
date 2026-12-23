@@ -55,7 +55,7 @@ if __name__ == "__main__":
     import glob
     import time
     from scipy import ndimage
-    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    from paths import REPO as repo
     img = sorted(glob.glob(os.path.join(repo, "dataset", "image", "*.jpg")))[0]
     gt = np.array(Image.open(img.replace("image", "label").replace(".jpg", ".png"))) == 1
     lab, n = ndimage.label(gt)

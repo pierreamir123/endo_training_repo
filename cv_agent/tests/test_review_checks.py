@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace
 
-from review_checks import findings, plan_blocker
+from tracing.review_checks import findings, plan_blocker
 
 ONE = "C1 kept based on visible outline evidence and continuous ridge."
 TWO = "C2 uncertain due to low contrast and a gap near the tip."

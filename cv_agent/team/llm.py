@@ -4,7 +4,7 @@ import os
 
 from langchain_openai import ChatOpenAI
 
-REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+from paths import REPO
 
 
 def load_env():

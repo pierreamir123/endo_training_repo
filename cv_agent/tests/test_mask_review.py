@@ -9,10 +9,10 @@ import cv2
 import numpy as np
 from openai import LengthFinishReasonError
 
-import mask_review
-import mask_code
-from review import Reviewer
-from run_budget import Budget
+from masks import mask_review
+from masks import mask_code
+from tracing.review import Reviewer
+from team.run_budget import Budget
 
 
 class MaskTests(unittest.TestCase):
@@ -53,9 +53,9 @@ class MaskTests(unittest.TestCase):
         candidate[240:245, 90:110] = True
         inputs = {1: [0, 0, 200, 300]}
         landmarks = {1: {"tip": (100, 244), "gap": 6}}
-        with patch("mask_code.execute", side_effect=[ValueError("OpenCV error: src.type() == CV_8UC1"), {1: candidate}]) as execute, \
-             patch("mask_code.validate", return_value=candidate), patch("mask_evidence.apex_crop", return_value=None), \
-             patch("mask_flood.preview", return_value=("/preview", "image")):
+        with patch("masks.mask_code.execute", side_effect=[ValueError("OpenCV error: src.type() == CV_8UC1"), {1: candidate}]) as execute, \
+             patch("masks.mask_code.validate", return_value=candidate), patch("masks.mask_evidence.apex_crop", return_value=None), \
+             patch("masks.mask_flood.preview", return_value=("/preview", "image")):
             stream = mask_code.propose(self.r, model, inputs, landmarks, {}, [1])
             events = []
             while True:
@@ -76,7 +76,7 @@ class MaskTests(unittest.TestCase):
         sandbox.upload_files.return_value = []
         sandbox.execute.return_value = Mock(exit_code=1, output="Traceback\ncv2.error: OpenCV(5) /path/file.cpp: error: (-215) src.type() == CV_8UC1")
         image = np.zeros((20, 20), np.uint8)
-        with patch("mask_code.DockerSandbox", return_value=sandbox):
+        with patch("masks.mask_code.DockerSandbox", return_value=sandbox):
             with self.assertRaisesRegex(ValueError, "CV_8UC1"):
                 mask_code.execute("def refine(*args): pass", {"r": (image, image, image, (1, 1))}, 30)
         sandbox.close.assert_called_once()
@@ -91,8 +91,8 @@ class MaskTests(unittest.TestCase):
         def fail_code(*args, **kwargs):
             raise RuntimeError("test failure")
             yield
-        with patch("medsam.available", return_value=True), patch("medsam.predict", side_effect=RuntimeError("test")), \
-             patch("mask_code.propose", side_effect=fail_code), patch("mask_search.search", return_value=(None, "no candidate")):
+        with patch("masks.medsam.available", return_value=True), patch("masks.medsam.predict", side_effect=RuntimeError("test")), \
+             patch("masks.mask_code.propose", side_effect=fail_code), patch("masks.mask_search.search", return_value=(None, "no candidate")):
             events = list(mask_review.run(self.r, model))
         titles = [e.get("title") for e in events]
         self.assertIn("MedSAM unavailable", titles)
@@ -129,10 +129,10 @@ class MaskTests(unittest.TestCase):
             if False:
                 yield
             return checks
-        with patch("medsam.available", return_value=True), patch("medsam.predict", side_effect=RuntimeError("test")), \
-             patch("mask_code.propose", side_effect=no_candidate), patch("mask_review.assess", side_effect=assess), \
-             patch("mask_review.reconsider", side_effect=keep_reconsidered), patch("mask_review.revise_unresolved", side_effect=unchanged), \
-             patch("mask_review.automatic_search", side_effect=unchanged):
+        with patch("masks.medsam.available", return_value=True), patch("masks.medsam.predict", side_effect=RuntimeError("test")), \
+             patch("masks.mask_code.propose", side_effect=no_candidate), patch("masks.mask_review.assess", side_effect=assess), \
+             patch("masks.mask_review.reconsider", side_effect=keep_reconsidered), patch("masks.mask_review.revise_unresolved", side_effect=unchanged), \
+             patch("masks.mask_review.automatic_search", side_effect=unchanged):
             events = list(mask_review.run(self.r, model))
         self.assertIn("Reinspecting outline", [e.get("title") for e in events])
         self.assertEqual(self.r.result["mask_review"]["status"], "corrected", events)
@@ -247,7 +247,7 @@ class MaskTests(unittest.TestCase):
         np.testing.assert_array_equal(np.load(self.d / "mask.npy"), self.initial)
 
     def test_open_hook_is_not_a_valid_extension(self):
-        import mask_flood
+        from masks import mask_flood
         tooth = self.initial.astype(bool)
         hook = np.zeros_like(tooth)
         hook[240:270,120:138] = True

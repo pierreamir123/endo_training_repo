@@ -11,12 +11,12 @@ from openai import APITimeoutError, LengthFinishReasonError
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field, ValidationError
 
-import mask_evidence
-import mask_flood
-import mask_code
-import mask_search
-from run_budget import background
-from model_output import output_problem
+from masks import mask_evidence
+from masks import mask_flood
+from masks import mask_code
+from masks import mask_search
+from team.run_budget import background
+from team.model_output import output_problem
 
 PALETTE = np.array([[0, 0, 0], [200, 200, 200], [40, 140, 40], [230, 60, 230], [80, 220, 230],
                     [60, 60, 230], [250, 220, 40], [230, 50, 50], [140, 60, 170], [255, 140, 0]], np.uint8)
@@ -550,7 +550,7 @@ def run(review, model):
         refined = {}
         targets = [k for k, v in landmarks.items() if v["gap"] > 6]
         # The model supplies candidates only. Existing review and retrace own acceptance.
-        import medsam
+        from masks import medsam
         if targets and medsam.available() and not review.budget.stop():
             for k in targets:
                 try:

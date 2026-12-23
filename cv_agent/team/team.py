@@ -11,13 +11,13 @@ from langchain_core.messages import ToolMessage
 from langchain_core.tools import StructuredTool, tool
 from pydantic import BaseModel
 
-import measure
-import roles
-import workspace
-from run_budget import TimedReview
-from states import MASK_STATES
+from metrics import measure
+from team import roles
+from team import workspace
+from team.run_budget import TimedReview
+from tracing.states import MASK_STATES
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+from paths import CV as HERE
 TURNS = {"engineer": 10, "endodontist": 6, "anatomy": 4}
 ORCHESTRATOR_TURNS = 40
 CALLS_PER_PHASE = 4

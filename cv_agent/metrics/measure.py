@@ -6,6 +6,8 @@ import os
 import numpy as np
 from scipy import ndimage as ndi
 
+from paths import SKILLS
+
 MARGIN_MM = 0.5  # the tracer's working-length margin
 HALF = 25        # px searched each side of the trace for the canal walls
 FAINT = 8        # gray levels: less contrast than this has no measurable width
@@ -14,7 +16,7 @@ NARROW = 0.08    # canal / root width under this: possible calcification (trace.
 
 @functools.cache
 def _trace():
-    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skills", "canal-trace", "trace.py")
+    p = os.path.join(SKILLS, "canal-trace", "trace.py")
     spec = importlib.util.spec_from_file_location("canal_trace", p)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)

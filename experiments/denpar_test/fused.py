@@ -4,10 +4,10 @@ import cv2, numpy as np
 from PIL import Image
 import run
 sys.path.insert(0, str(run.REPO / "cv_agent"))
-import denpar
-from fuse import fuse
-from refine import refine
-from segment import segment_probs
+from masks import denpar
+from masks.fuse import fuse
+from masks.refine import refine
+from masks.segment import segment_probs
 spec = importlib.util.spec_from_file_location("canal_trace", run.REPO / "cv_agent/skills/canal-trace/trace.py")
 ct = importlib.util.module_from_spec(spec); spec.loader.exec_module(ct)
 rows = []

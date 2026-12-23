@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-import measure
+from metrics import measure
 
 COLOURS = [0, 0, 0, 255, 80, 80, 80, 220, 255, 255, 210, 60, 130, 255, 130, 220, 130, 255, 255, 150, 60]
 

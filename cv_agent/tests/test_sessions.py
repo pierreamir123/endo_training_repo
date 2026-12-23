@@ -9,10 +9,10 @@ from unittest.mock import patch
 import numpy as np
 from fastapi.testclient import TestClient
 
-import agent
-import feedback
+from team import agent
+from app import feedback
 import server
-import sessions
+from app import sessions
 from PIL import Image
 
 

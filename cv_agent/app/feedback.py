@@ -14,7 +14,7 @@ import shutil
 import numpy as np
 from PIL import Image
 
-from agent import CASES, HERE, MEMORY, SKILLS
+from team.agent import CASES, HERE, MEMORY, SKILLS
 
 REPO = os.path.dirname(HERE)
 TRAINING = os.path.join(HERE, "training_data")

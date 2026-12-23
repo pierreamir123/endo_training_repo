@@ -4,8 +4,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import plan  # noqa: E402
-import roles  # noqa: E402
+from metrics import plan  # noqa: E402
+from team import roles  # noqa: E402
 
 
 class RolesTest(unittest.TestCase):

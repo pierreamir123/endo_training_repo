@@ -25,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Literal
-import sessions
+from app import sessions
 import uuid
 
 import cv2
@@ -39,16 +39,16 @@ from pydicom.dataset import Dataset, FileMetaDataset
 from pydicom.pixels import apply_modality_lut, apply_voi_lut
 from pydicom.uid import ExplicitVRLittleEndian, SecondaryCaptureImageStorage, generate_uid
 
-import agent
-import denpar
-import feedback
-import report
-import workspace
-from fuse import fuse
-from llm import load_env
-from refine import refine
-from review import Reviewer
-from segment import NAMES, segment_probs
+from team import agent
+from masks import denpar
+from app import feedback
+from app import report
+from team import workspace
+from masks.fuse import fuse
+from team.llm import load_env
+from masks.refine import refine
+from tracing.review import Reviewer
+from masks.segment import NAMES, segment_probs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location("canal_trace", os.path.join(agent.SKILLS, "canal-trace", "trace.py"))
@@ -352,7 +352,7 @@ def sam_mask(cid: str, body: SamClick):
     """SAM 2.1 proposes a region from the dentist's clicks. Preview only: nothing is saved until Apply -> paint_mask."""
     if not body.points or len(body.points) != len(body.labels) or len(body.points) > 30:
         raise HTTPException(400, "1 to 30 points, one label each")
-    import sam  # lazy: loads the model on the first click
+    from masks import sam  # lazy: loads the model on the first click
     m = sam.predict(os.path.join(_case(cid), "image.png"), body.points, body.labels).astype(np.uint8)
     cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)  # ponytail: outer contours, holes dropped
     return {"polygons": [cv2.approxPolyDP(c, 1.0, True)[:, 0, :].tolist() for c in cs if cv2.contourArea(c) > 20]}

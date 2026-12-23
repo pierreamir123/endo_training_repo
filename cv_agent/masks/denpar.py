@@ -6,7 +6,9 @@ import os
 import cv2
 import numpy as np
 
-WEIGHTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "denpar", "tooth_seg.onnx")
+from paths import MODELS
+
+WEIGHTS = os.path.join(MODELS, "denpar", "tooth_seg.onnx")
 SIZE = 768
 
 

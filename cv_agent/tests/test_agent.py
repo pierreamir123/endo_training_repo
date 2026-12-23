@@ -21,7 +21,7 @@ TRACE = os.path.join(HERE, "skills", "canal-trace", "trace.py")
 def events():
     """call/result events pair by id, and two parallel edits each get their own edit event"""
     from types import SimpleNamespace as N
-    from agent import activity
+    from team.agent import activity
     r = N(calls=3, BUDGET=18)
     ai = N(type="ai", tool_calls=[{"id": "a", "name": "look", "args": {"box": [1, 2, 3, 4]}},
                                   {"id": "t", "name": "write_todos", "args": {}}])
@@ -104,7 +104,7 @@ def empty_reply():
     sys.path.insert(0, HERE)
     from types import SimpleNamespace as N
     from langchain_core.messages import AIMessage
-    from agent_tools import retry_loops
+    from team.agent_tools import retry_loops
     replies = [AIMessage(""), AIMessage("done")]
     req = N(messages=[], override=lambda **k: N(**k))
     out = retry_loops.wrap_model_call(req, lambda r: N(result=[replies.pop(0)]))
@@ -114,9 +114,9 @@ def empty_reply():
 
 def sandbox_real():
     sys.path.insert(0, HERE)
-    from agent import _download_case, _upload_case, new_case, clear_case
-    from sandbox import DockerSandbox
-    from segment import REPO, segment
+    from team.agent import _download_case, _upload_case, new_case, clear_case
+    from team.sandbox import DockerSandbox
+    from masks.segment import REPO, segment
     stem = next(ln.split()[0] for ln in open(os.path.join(REPO, "segmentation_model", "splits.txt"))
                 if ln.split()[1:] == ["test"])
     img = os.path.join(REPO, "dataset", "image", f"{stem}.jpg")
@@ -151,7 +151,7 @@ def session_real(d, mask, x, y):
     from unittest.mock import patch, Mock
     from fastapi.testclient import TestClient
     import server
-    import agent
+    from team import agent
     from tests.test_sessions import events
     folder = Path(d)
     teeth = server.canal_trace.tooth_instances(mask)
@@ -210,13 +210,13 @@ def guards():
     acc, _ = ct.consensus([t("profile"), t("minpath")], 3)
     assert not acc, "fewer families run than required: the bar is not lowered"
 
-    from agent import MEMORY, SKILLS, ReadOnlyBackend
+    from team.agent import MEMORY, SKILLS, ReadOnlyBackend
     for root in (SKILLS, MEMORY):
         b = ReadOnlyBackend(root, virtual_mode=True)
         assert b.write("/x.txt", "hi").error and b.edit("/x.txt", "a", "b").error and b.delete("/x.txt").error
         assert not os.path.exists(os.path.join(root, "x.txt")), "the agent wrote into a read-only folder"
 
-    import feedback
+    from app import feedback
     d, out = tempfile.mkdtemp(), tempfile.mkdtemp()
     cv2.imwrite(f"{d}/image.png", np.zeros((20, 20), np.uint8))
     np.save(f"{d}/mask.npy", np.zeros((20, 20), np.uint8))
@@ -229,7 +229,8 @@ def guards():
     # the dentist's mask correction: paint, undo, original kept, saved as a label, bad input refused
     import shutil
     from fastapi.testclient import TestClient
-    import agent as ag, server
+    import server
+    from team import agent as ag
     cl, cid = TestClient(server.app), "zz_paint_test"
     cd = os.path.join(ag.CASES, cid)
     os.makedirs(cd, exist_ok=True)
@@ -258,7 +259,7 @@ def guards():
 if __name__ == "__main__":
     import argparse
     from unittest.mock import patch
-    import agent
+    from team import agent
     parser = argparse.ArgumentParser()
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()

@@ -3,7 +3,7 @@ from langchain.agents.middleware import wrap_model_call
 from langchain_core.messages import BaseMessage, HumanMessage
 from pydantic import ValidationError
 from openai import LengthFinishReasonError
-from model_output import output_problem
+from team.model_output import output_problem
 
 MAX_IMAGES = 5  # some servers reject more than 6 images per prompt
 

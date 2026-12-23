@@ -2,9 +2,9 @@
 import unittest
 from types import SimpleNamespace
 
-from orchestrator import Orchestrator, MAX_CODE_RUNS, MAX_STAGNANT_CALLS, MAX_TURNS, RUN_LIMIT
-from run_budget import Budget, EXPLORE, TimedReview
-from sessions import Job
+from team.orchestrator import Orchestrator, MAX_CODE_RUNS, MAX_STAGNANT_CALLS, MAX_TURNS, RUN_LIMIT
+from team.run_budget import Budget, EXPLORE, TimedReview
+from app.sessions import Job
 
 
 class OrchestratorTests(unittest.TestCase):

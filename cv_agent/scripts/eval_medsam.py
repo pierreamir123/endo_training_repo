@@ -8,9 +8,9 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import mask_code
-import medsam
-from segment import REPO, segment
+from masks import mask_code
+from masks import medsam
+from masks.segment import REPO, segment
 
 root = Path(REPO)
 stem = next(line.split()[0] for line in (root / "segmentation_model/splits.txt").read_text().splitlines()

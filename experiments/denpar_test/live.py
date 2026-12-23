@@ -10,7 +10,7 @@ from pydicom.pixels import apply_modality_lut, apply_voi_lut
 import run
 
 sys.path.insert(0, str(run.REPO / "cv_agent"))
-from mask_review import PALETTE  # noqa: E402
+from masks.mask_review import PALETTE  # noqa: E402
 from refine import refine  # noqa: E402
 from segment import segment_probs  # noqa: E402
 

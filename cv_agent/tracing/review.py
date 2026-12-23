@@ -8,7 +8,7 @@ import copy
 import functools
 import re
 import importlib.util
-import measure
+from metrics import measure
 import io
 import json
 import os
@@ -19,7 +19,7 @@ import numpy as np
 from langchain_core.tools import tool
 from skimage.graph import route_through_array
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+from paths import CV as HERE
 _spec = importlib.util.spec_from_file_location("lab", os.path.join(HERE, "skills", "trace-lab", "lab.py"))
 lab = importlib.util.module_from_spec(_spec)  # the filter lab: same file the agent imports in the sandbox
 _spec.loader.exec_module(lab)

@@ -5,10 +5,10 @@ Host folders:  cv_agent/skills/ (read by the agent at /skills/, mounted read-onl
                cv_agent/cases/<id>/ (inputs, outputs, transcript - patient data, git-ignored)
 """
 import copy
-import export
-import mask_review
-import measure
-import team
+from metrics import export
+from masks import mask_review
+from metrics import measure
+from team import team
 import json
 import os
 import shutil
@@ -20,18 +20,18 @@ from deepagents.backends import FilesystemBackend
 from deepagents.backends.protocol import DeleteResult, EditResult, FileUploadResponse, WriteResult
 from PIL import Image
 
-from agent_tools import limit_images, retry_loops
-from llm import chat_model, claude_model, nvidia_model, openrouter_model
-from classify import MODEL, classify, compare
-from plan import facts
-from review import Reviewer
-from run_budget import background, EXPLORE
-from states import Board
-from orchestrator import Orchestrator
-from sandbox import DockerSandbox
+from team.agent_tools import limit_images, retry_loops
+from team.llm import chat_model, claude_model, nvidia_model, openrouter_model
+from team.classify import MODEL, classify, compare
+from metrics.plan import facts
+from tracing.review import Reviewer
+from team.run_budget import background, EXPLORE
+from tracing.states import Board
+from team.orchestrator import Orchestrator
+from team.sandbox import DockerSandbox
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SKILLS, MEMORY, CASES = (os.path.join(HERE, d) for d in ("skills", "memory", "cases"))
+from paths import CV as HERE
+from paths import CASES, MEMORY, SKILLS
 
 PLAN = ["Trace the canals with every method", "Settle outlines and traces, root by root", "Measure and export"]
 

@@ -6,7 +6,9 @@ import numpy as np
 
 _lock = threading.Lock()
 _model = None
-DEFAULT_CHECKPOINT = os.path.join(os.path.dirname(__file__), "models", "medsam_vit_b.pth")
+from paths import MODELS
+
+DEFAULT_CHECKPOINT = os.path.join(MODELS, "medsam_vit_b.pth")
 
 
 def available():

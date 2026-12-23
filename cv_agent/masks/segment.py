@@ -11,7 +11,7 @@ SEED = 0  # see segment_probs
 
 # runs/best.pt (prnet-18-a10g) is the 10-class, 1-channel, AHE checkpoint -> class ids = dataset ids
 os.environ.setdefault("PRAD_KEEP_CLASSES", "1,2,3,4,5,6,7,8,9")
-REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+from paths import REPO
 sys.path.insert(0, os.path.join(REPO, "segmentation_model"))
 
 import numpy as np  # noqa: E402

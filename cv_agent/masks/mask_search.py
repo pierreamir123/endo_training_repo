@@ -2,8 +2,8 @@
 import cv2
 import numpy as np
 
-from mask_code import validate
-from mask_flood import preview
+from masks.mask_code import validate
+from masks.mask_flood import preview
 
 
 def search(review, root, box, tip, previous=None):

@@ -15,10 +15,10 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import agent  # noqa: E402
+from team import agent  # noqa: E402
 import server  # noqa: E402
 from deepagents.backends import StateBackend  # noqa: E402
-from llm import ToolArgsChat  # noqa: E402
+from team.llm import ToolArgsChat  # noqa: E402
 from test_states import PATH, reviewer  # noqa: E402
 
 

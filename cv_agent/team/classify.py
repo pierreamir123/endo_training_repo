@@ -16,7 +16,7 @@ import urllib.request
 import numpy as np
 from PIL import Image
 
-from llm import load_env
+from team.llm import load_env
 
 MODEL = "gemini-3.8-flash"
 URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"

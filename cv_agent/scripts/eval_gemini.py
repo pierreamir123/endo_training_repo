@@ -20,7 +20,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from llm import REPO, load_env
+from team.llm import REPO, load_env
 
 URL = "https://generativelanguage.googleapis.com/v1beta/decisions"
 OUT = os.path.join(REPO, "cv_agent", "cases", "gemini_eval.jsonl")
