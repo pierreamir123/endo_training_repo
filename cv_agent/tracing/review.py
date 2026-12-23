@@ -308,7 +308,7 @@ class Reviewer:
         rej = out.startswith("Rejected") or (cid is not None and line() == before)  # "No candidate R9" etc. changed nothing either
         names = {"set": "set_trace", "acc": "accept_candidate", "del": "delete_trace", "mask": "edit_mask", "move": "move_point",
                  "ext": "extend_trace", "trim": "trim_trace"}
-        self.events.append({"attempt": self.attempt, "tool": names.get(key[0], key[0]), "canal_id": cid, "status": "rejected" if rej else "ok", "text": out[:300],
+        self.events.append({"attempt": self.attempt, "agent": self.who, "tool": names.get(key[0], key[0]), "canal_id": cid, "status": "rejected" if rej else "ok", "text": out[:300],
                             "before": before, "after": None if rej else line(), "kinks": self.kinks,
                             "tried": self.rejected_path})
         return out
@@ -518,7 +518,7 @@ class Reviewer:
         cv2.imwrite(os.path.join(self.d, "maps", f"stack{k_}.png"), sheet)
         text = (f"{title}: {len(found)} new candidate line(s)" + (f" ({skipped} more lie on canals already traced)" if skipped else "")
                 + " " + ", ".join(f"{n} (stack {c['stack']})" for n, c in found.items()) + ". Accept one with accept_candidate.")
-        self.shown.append({"names": list(names), "mode": mode, "text": text, "cands": found,
+        self.shown.append({"agent": self.who, "names": list(names), "mode": mode, "text": text, "cands": found,
                            "layer": {"name": f"stack{k_}", "caption": f"filter stack {k_}: {title}", "url": f"/api/cases/{cid}/layers/stack{k_}.png",
                                      "bbox": [int(ctx.x0), int(ctx.y0), int(ctx.x1), int(ctx.y1)]},
                            "sheet": f"/api/cases/{cid}/maps/stack{k_}.png"})
@@ -562,7 +562,7 @@ class Reviewer:
             os.makedirs(os.path.join(self.d, "maps"), exist_ok=True)
             open(os.path.join(self.d, "maps", f"stack{k_}.png"), "wb").write(sheet)
         text = f"Your code ({data.get('title', '')}): {len(ok)} of {len(data.get('lines') or {})} line(s) usable " + ", ".join(ok) + ". Accept one with accept_candidate."
-        self.shown.append({"names": [], "mode": "code", "text": text, "cands": ok, "layer": None,
+        self.shown.append({"agent": self.who, "names": [], "mode": "code", "text": text, "cands": ok, "layer": None,
                            "sheet": f"/api/cases/{cid}/maps/stack{k_}.png" if sheet else ""})
         self.changes.append(f"own filter code '{data.get('title', '')}': {len(ok)} candidate(s)")
         return text, (base64.b64encode(sheet).decode() if sheet else None)
@@ -833,7 +833,7 @@ class Reviewer:
             out = f"Recorded for {canal_id}: {said}. " + (
                 "Both lines are shown to the dentist as a proposal; the canal count is unchanged." if verdict == "two" else "")
         rej = out.startswith("Rejected")
-        self.events.append({"attempt": self.attempt, "tool": "judge_two_canals", "canal_id": canal_id, "status": "rejected" if rej else "ok", "text": out[:300],
+        self.events.append({"attempt": self.attempt, "agent": self.who, "tool": "judge_two_canals", "canal_id": canal_id, "status": "rejected" if rej else "ok", "text": out[:300],
                             "before": None, "after": None, "kinks": [], "tried": None})
         return out
 

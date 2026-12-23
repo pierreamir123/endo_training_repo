@@ -59,24 +59,24 @@ export type Result = {
   canal_count_probability: { distribution: Record<string, number>; most_likely: number; prior: Record<string, number>; basis: string } | null;
   method?: string[];
 };
-export type Step = { type: "step"; kind: "say" | "write" | "edit" | "run" | "output" | "read" | "tool"; title: string; body: string; lang: string };
+export type Step = { type: "step"; kind: "say" | "write" | "edit" | "run" | "output" | "read" | "tool"; title: string; body: string; lang: string; agent?: string | null };  // agent: missing in runs recorded before it was added
 /** what the model is about to try (before the tool answers) */
-export type Proposal = { type: "proposal"; tool: string; canal_id: string | null; points: [number, number][] | null; at: [number, number] | null };
+export type Proposal = { type: "proposal"; agent?: string | null; tool: string; canal_id: string | null; points: [number, number][] | null; at: [number, number] | null };
 /** what an edit call did: ok = the trace changed (before -> after), rejected = it was refused and why (tried path, sharp turns) */
 export type EditEv = {
-  type: "edit"; attempt?: number; tool: string; canal_id: string | null; status: "ok" | "rejected"; text: string;
+  type: "edit"; agent?: string | null; attempt?: number; tool: string; canal_id: string | null; status: "ok" | "rejected"; text: string;
   before: [number, number][] | null; after: [number, number][] | null; kinks: [number, number][]; tried: [number, number][] | null;
 };
 /** a filter stack the agent ran: its overlay on the X-ray, the 3-panel sheet, and the candidate lines S1, S2 ... it found */
 export type Stack = {
-  type: "stack"; names: string[]; mode: string; top_pct: number; text: string; sheet: string;
+  type: "stack"; agent?: string | null; names: string[]; mode: string; top_pct: number; text: string; sheet: string;
   layer: Layer | null; cands: Record<string, { centreline: [number, number][]; stack: number }>;
 };
 /** UI-only: a tool call the model made, and its answer (paired by id) */
 export type CallEv = {
   type: "call"; id: string; tool: string; box: number[] | null; canal_id: string | null;
   points: [number, number][] | null; at: [number, number] | null; reason: string | null;
-  agent?: string; brief?: string | null; code?: string | null; path?: string | null;  // agent: set when a subagent made the call
+  agent?: string; to?: string | null; brief?: string | null; code?: string | null; path?: string | null;  // agent: set when a subagent made the call
 };
 export type ResultEv = { type: "result"; id: string; status: "ok" | "rejected"; text: string; edit: Omit<EditEv, "type"> | null; calls: number; budget: number };
 export type OutlineMark = { x: number; y: number; kind: "missing" | "excess" };

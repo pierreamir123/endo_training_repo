@@ -124,9 +124,9 @@ browser check with a public case, commit. The app must work after each task.
 - [x] Tests: `save_includes_open_draft`, `failed_save_stays_dirty`, `draft_restored_for_same_case_only`, server `test_clear_saved_record`.
 
 ### 2. Run state
-- [ ] Move `receive()` into `reduce(state, event)`; `App.tsx` reads it from the store.
-- [ ] Backend: add `agent` to `step`, `edit`, `stack` and `proposal` events. Old runs without it still replay.
-- [ ] Tests: `flagged_run_is_not_reviewed`, `refused_edit_is_kept`, `old_run_without_agent_replays`, plus the existing replay test.
+- [x] Move `receive()` into `reduce(state, event)`; `App.tsx` reads it from the store.
+- [x] Backend: add `agent` to `step`, `edit`, `stack` and `proposal` events. Old runs without it still replay.
+- [x] Tests: `flagged_run_is_not_reviewed`, `refused_edit_is_kept`, `old_run_without_agent_replays`, plus the existing replay test.
 
 ### 3. Lines by source
 - [ ] `lines()` and `distance(a, b)`; the viewer draws lines from this list with source colours, prefixes and flags.

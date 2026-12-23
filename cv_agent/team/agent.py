@@ -283,7 +283,7 @@ def run_case(d, stop=None, ask_outline=None):
                                 if call["name"] == "task":
                                     jobs[call["args"].get("description", "")] = call["args"].get("subagent_type")
                                 halt_reason = orchestrator.observe(call, who) or halt_reason
-                        yield from describe(m)
+                        yield from ({**e, "agent": who or "orchestrator"} for e in describe(m))
                         yield from updates()
                         yield from ({**e, "agent": who} if who else e for e in activity(m, review, unclaimed))
                         if m.type == "tool" and m.name == "execute":  # pictures the code wrote to /case/maps show at once
@@ -403,6 +403,7 @@ def activity(m, review, edits):
             if c["name"] != "write_todos":
                 out.append({"type": "call", "id": c["id"], "tool": c["name"], "box": a.get("box"), "canal_id": a.get("canal_id"),
                             "brief": (a.get("description") or "")[:240] if c["name"] == "task" else None,
+                            "to": a.get("subagent_type") if c["name"] == "task" else None,
                             "code": (a.get("command") if c["name"] == "execute" else a.get("content") if c["name"] == "write_file" else None),
                             "path": a.get("file_path") if c["name"] == "write_file" else None,
                             "points": a.get("points") or a.get("polygon"), "reason": a.get("reason"),

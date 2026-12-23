@@ -1,7 +1,7 @@
 /** Every piece of code the agents ran in the sandbox, with its output. Each line or point the code printed with
  *  cvout.emit (or any coordinates in the text) is a chip: click it to light that item up on the X-ray and zoom to it. */
 import { useState } from "react";
-import type { Frame } from "./frames";
+import { byAgent, type Frame } from "./frames";
 import type { Meta } from "./api";
 import { plotOf } from "./plot";
 
@@ -27,7 +27,7 @@ export default function CodeRuns({ frames, meta, cur, hl, show }: {
           <details key={f.id} className={`cr ${f.status} ${on ? "on" : ""}`} open={on || k === runs.length - 1}>
             <summary>
               <span className="n">{k + 1}</span><span className="ic" aria-hidden="true">{f.icon}</span>
-              <b>{f.call.agent ? `${f.call.agent} · ` : ""}{f.title}</b>
+              <b>{byAgent(f.call.agent)}{f.title}</b>
               <em>{f.t1 == null ? "running…" : f.status === "refused" ? "failed" : "done"}</em>
             </summary>
             <div className="crbody">

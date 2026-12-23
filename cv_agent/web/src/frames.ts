@@ -9,6 +9,15 @@ export type Frame = {
   title: string; note: string; icon: string; box: Box | null; focus: boolean;
 };
 
+const ROLES: Record<string, string> = { engineer: "Engineer", endodontist: "Endodontist", anatomy: "Anatomy doctor", orchestrator: "Orchestrator" };
+/** "engineer-root-2" -> "Engineer, root 2"; empty when the run does not say */
+export function agentName(agent?: string | null) {
+  if (!agent) return "";
+  const [role, root] = agent.split("-root-");
+  return (ROLES[role] ?? role) + (root ? `, root ${root}` : "");
+}
+export const byAgent = (agent?: string | null) => (agent ? `${agentName(agent)} · ` : "");
+
 const EDITS = new Set(["set_trace", "move_point", "extend_trace", "trim_trace", "accept_candidate", "delete_trace", "edit_mask", "retrace"]);
 const id = (c: CallEv) => (c.canal_id ? ` ${c.canal_id}` : "");
 const TOOLS: Record<string, [string, (c: CallEv, where: string) => string]> = {
@@ -35,7 +44,7 @@ const TOOLS: Record<string, [string, (c: CallEv, where: string) => string]> = {
   check_two_canals: ["⫴", (c) => `Checking if${id(c) || " it"} is two canals`],
   judge_two_canals: ["⫴", (c) => `Deciding if${id(c) || " it"} is two canals`],
   submit_decision: ["✓", () => "Writing its conclusion"],
-  task: ["◇", (c) => `Computer-vision engineer subagent: ${c.brief ? c.brief.slice(0, 70) : "working on a job"}`],
+  task: ["◇", (c) => `Asking ${agentName(c.to) || "an agent"}${c.brief ? ": " + c.brief.slice(0, 70) : ""}`],
   execute: ["⚙", (c) => { const t = c.code?.match(/^#\s*(.+)$/m)?.[1]; return t ? `Code: ${t.slice(0, 80)}` : "Running an extra image analysis"; }],
   write_file: ["⚙", () => "Preparing an extra image analysis"],
   edit_file: ["⚙", () => "Preparing an extra image analysis"],

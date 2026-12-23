@@ -115,6 +115,16 @@ class RunTest(unittest.TestCase):
         self.assertEqual({t["status"] for t in json.loads((d / "export" / "traces.json").read_text())}, {"reviewed"})
         self.assertIn("C1", (d / "decision.md").read_text(encoding="utf-8"))
         self.assertTrue([e for e in events if e.get("agent") == "endodontist-root-1"])
+        steps = [e for e in events if e["type"] == "step"]
+        self.assertIn("Handed in.", [e["body"] for e in steps if e.get("agent") == "engineer-root-2"])
+        self.assertIn("Every root is done.", [e["body"] for e in steps if e.get("agent") == "orchestrator"])
+        self.assertIn("anatomy-root-1", [e.get("to") for e in events if e["type"] == "call"])
+
+    def test_edits_name_their_agent(self):
+        r = reviewer((1, 2))
+        r.who = "engineer-root-1"
+        r.guarded(("del", "C9"), lambda: r.delete_trace("C9", "not a canal"), "C9")
+        self.assertEqual(r.events[-1]["agent"], "engineer-root-1")
 
     def test_flagged_canals_are_not_called_reviewed(self):
         with patch("tracing.states.MAX_ROUNDS", 1):

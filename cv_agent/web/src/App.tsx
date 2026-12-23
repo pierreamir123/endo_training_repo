@@ -5,13 +5,14 @@ import CodeRuns from "./CodeRuns";
 
 const CODE = new Set(["execute", "write_file", "edit_file"]);  // code output is drawn only when the code says so (PLOT lines)
 import { itemBox, plotOf } from "./plot";
-import { answerOutline, flagged, type OutlineQuestion, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, type MaskReview, getStatus, run, stopRun, paintMask, samMask, select, undoMask, upload, reconcileAnnotations, saveDoctor, type Doctor, type EditEv, type Proposal, type Stack, type Pt, type Status, type Layer, type MapImage, type Meta, type Result, type Step, type Todo } from "./api";
+import { answerOutline, flagged, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, getStatus, run, stopRun, paintMask, samMask, select, undoMask, upload, reconcileAnnotations, saveDoctor, type Pt, type Status, type Layer, type Meta, type Step } from "./api";
 import { history, useRec } from "./store";
 import { closeDraft, forget, isDirty, keep, recall, saveRecord } from "./record";
+import { clearRun, patchRun, receiveRun, useRun, type Phase } from "./state/run";
 import ToothChart from "./ToothChart";
 import ToolGroup from "./ToolGroup";
 import { ANNOTATION_TOOLS } from "./annotationTools";
-import { findings as buildFindings, frames as buildFrames, type Timed } from "./frames";
+import { agentName, byAgent, findings as buildFindings, frames as buildFrames } from "./frames";
 import { StatusBar, StepList, Strip } from "./Activity";
 import CanvasToolRail from "./workspace/CanvasToolRail";
 import WorkflowStack from "./workspace/WorkflowStack";
@@ -40,9 +41,10 @@ function ServerStatus() {
     </div>
   );
 }
-type Phase = "empty" | "uploading" | "select" | "ready" | "running" | "done" | "error";
 
 export default function App() {
+  const { phase, msg, stopping, t0, t1, todos, steps, evs, attempts, images, layers, ghost, edits: aiEdits, stacks, maskCheck, question, final } = useRun();
+  const setPhase = (phase: Phase) => patchRun({ phase }), setMsg = (msg: string) => patchRun({ msg });
   const [mode, setMode] = useState<"analysis" | "annotation" | null>(() => {
     const saved = sessionStorage.getItem("endo-mode");
     return new URLSearchParams(location.search).has("case") ? (saved === "annotation" ? "annotation" : "analysis") : null;
@@ -50,7 +52,6 @@ export default function App() {
   const [annotationTool, setAnnotationTool] = useState("");
   const [meta, setMeta] = useState<Meta | null>(null);
   const [askOutline, setAskOutline] = useState(false);
-  const [question, setQuestion] = useState<OutlineQuestion | null>(null);
   const [pins, setPins] = useState<OutlineMark[]>([]);
   const [pinKind, setPinKind] = useState<OutlineMark["kind"]>("missing");
   const [sending, setSending] = useState(false);
@@ -69,38 +70,24 @@ export default function App() {
     try { await answerOutline(question, choice, choice === "marked" ? pins : []); }
     catch (e) { setSending(false); setAnswerError((e as Error).message); }
   }
-  const [phase, setPhase] = useState<Phase>("empty");
-  const [stopping, setStopping] = useState(false);
   const [plotHl, setPlotHl] = useState<number | null>(null);  // the item of a code output that is lit on the X-ray
-  const [msg, setMsg] = useState("");
   const [picked, setPicked] = useState<number[]>([]); // tooth instance ids (shift+click joins pieces)
   const [outlines, setOutlines] = useState<[number, number][][]>([]);
   const [pulp, setPulp] = useState<[number, number][][]>([]);
-  const [images, setImages] = useState<Record<number, MapImage[]>>({}); // attempt number -> agent image outputs
   const [view, setView] = useState("xray"); // stage tab: "xray" or an image name
-  const [layers, setLayers] = useState<Record<number, Layer[]>>({}); // attempt -> overlays in X-ray space
   const [overlay, setOverlay] = useState("auto"); // "auto" = first layer (combined probability), "none", or a name
   const [opacity, setOpacity] = useState(0.65);
   const [maskOpacity, setMaskOpacity] = useState(0.55);
   const [fdi, setFdi] = useState<number | null>(null);
   const [toothPickerOpen, setToothPickerOpen] = useState(false);
   const [proj, setProj] = useState("straight");
-  const [todos, setTodos] = useState<Todo[]>([]);
-  const [steps, setSteps] = useState<Step[]>([]);
-  const [attempts, setAttempts] = useState<Result[]>([]);
   const [shown, setShown] = useState<number | null>(null); // attempt index on the viewer; null = latest
-  const [final, setFinal] = useState<{ result: Result | null; run_id?: string; script: string; search_log: string; plan?: string } | null>(null);
   const [tab, setTab] = useState<"agent" | "findings" | "doctor">(() => sessionStorage.getItem("endo-mode") === "annotation" ? "doctor" : "agent");
   const { rec, setRec } = useRec();
   const [savedDoctorValue, setSavedDoctorValue] = useState(JSON.stringify(useRec.getState().rec));
   const allowConfirmedNavigation = useRef(false);
-  const [ghost, setGhost] = useState<Proposal | null>(null);          // what the AI is about to try
-  const [aiEdits, setEditLog] = useState<(EditEv & { n: number; attempt: number })[]>([]);  // what each AI edit did
-  const [stacks, setStacks] = useState<Stack[]>([]);                   // filter stacks the agent ran
   const [stackSel, setStackSel] = useState<number | null>(null);        // which one is overlaid; null = hidden
-  const [evs, setEvs] = useState<Timed[]>([]);                         // call / result / attempt events, with arrival times
   const [sel, setSel] = useState<number | null>(null);                 // step picked in the filmstrip; null = newest
-  const [times, setTimes] = useState<{ t0: number | null; t1: number | null }>({ t0: null, t1: null });
   const [follow, setFollow] = useState(true);                          // camera follows the agent
   const [cam, setCam] = useState<{ box: number[] | null; key: number } | null>(null);
   const [hot, setHot] = useState<string | null>(null);                 // step under the pointer or keyboard focus
@@ -121,7 +108,6 @@ export default function App() {
   const [showSeg, setShowSeg] = useState(true);
   const [multi, setMulti] = useState(false); // plain click adds/removes masks
   const [segFile, setSegFile] = useState("auto");
-  const [maskCheck, setMaskCheck] = useState<MaskReview | null>(null);
   const [showCanals, setShowCanals] = useState(true);
   const [focusAnnotationUID, setFocusAnnotationUID] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -207,7 +193,6 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const archived = !!meta?.id.includes("-");
   const locked = busy || archived || phase === "running" || phase === "uploading";
-  const stackCount = useRef(0);
 
   function refreshHistory() {
     listCases().then(setEntries).catch(() => setMsg("Case history unavailable."));
@@ -271,7 +256,7 @@ export default function App() {
         setPicked(c.selection.teeth); setOutlines(c.selection.outlines); setPulp(c.selection.pulp_outlines);
       }
       if (c.run) {
-        setTimes({ t0: c.started, t1: null }); setPhase("running");
+        patchRun({ t0: c.started, t1: null, phase: "running" });
         await replayRun(c.run, receive);
       } else if (c.legacy) {
         receive(c.legacy);
@@ -284,15 +269,13 @@ export default function App() {
   }, []);
 
   function failed(e: Error) {
-    setQuestion(null); setPhase("error"); setMsg(e.message); setStopping(false);
+    patchRun({ question: null, phase: "error", msg: e.message, stopping: false });
   }
 
   function clearAnalysis() {
-    setQuestion(null); setPins([]);
-    setCam(null); setEvs([]); setSel(null); setGhost(null); setEditLog([]); setStacks([]); stackCount.current = 0;
-    setStackSel(null); setTodos([]); setSteps([]); setAttempts([]); setImages({}); setLayers({});
-    setFinal(null); setShown(null); setTab(mode === "annotation" ? "doctor" : "agent"); setView("xray"); setSegFile("auto"); setMaskCheck(null); setOverlay("auto");
-    setPlotHl(null); setHot(null); setTimes({ t0: null, t1: null }); setConsent(false);
+    clearRun(); setPins([]);
+    setCam(null); setSel(null); setStackSel(null); setShown(null); setPlotHl(null); setHot(null);
+    setTab(mode === "annotation" ? "doctor" : "agent"); setView("xray"); setSegFile("auto"); setOverlay("auto"); setConsent(false);
   }
 
   async function onFile(f: File | undefined) {
@@ -346,82 +329,49 @@ export default function App() {
 
   async function start(mode: "agent" | "quick") {
     if (!meta) return;
-    setStopping(false);
-    clearAnalysis(); setPhase("running"); setTimes({ t0: Date.now(), t1: null });
-    setMsg(mode === "agent" ? "Agent is searching for every canal…" : "Tracing with all methods…");
+    clearAnalysis();
+    patchRun({ phase: "running", t0: Date.now(), msg: mode === "agent" ? "Agent is searching for every canal…" : "Tracing with all methods…" });
     try {
       await run(meta.id, { mode, ask_outline: mode === "agent" && askOutline, fdi, projection: proj, gemini_consent: consent && !meta.public }, receive);
     } catch (e) { failed(e as Error); }
   }
 
+  /** the reducer keeps the run; here only what the event changes on the dentist's screen */
   function receive(e: Recorded) {
-    if (e.type === "outline_question") {
-      if (e.expires > Date.now()) {
-        setQuestion(e); setPins([]); setSending(false); setAnswerError(""); setPinKind("missing");
-        setView("xray"); setShowSeg(true); setOverlay("none"); setSegFile("auto"); setSel(null);
-        setTab("agent"); setStackSel(null); setMsg("Paused for mask feedback");
+    receiveRun(e);
+    const { stacks, maskCheck } = useRun.getState();
+    if (e.type === "outline_question" && e.expires > Date.now()) {
+      setPins([]); setSending(false); setAnswerError(""); setPinKind("missing");
+      setView("xray"); setShowSeg(true); setOverlay("none"); setSegFile("auto"); setSel(null);
+      setTab("agent"); setStackSel(null);
+    }
+    else if (e.type === "outline_answer") { setPins([]); setSending(false); setOverlay("auto"); }
+    else if (e.type === "mask_review" && maskCheck && (maskCheck.status === "corrected" || maskCheck.partial)) {
+      compareMask("auto");
+      if (maskCheck.source === "markup") {
+        const boxes = maskCheck.roots.map(r => r.box);
+        setCam({ box: [0,1,2,3].map(i => (i < 2 ? Math.min : Math.max)(...boxes.map(b => b[i]))), key: Date.now() });
+        setFollow(false);
       }
-      return;
     }
-    if (e.type === "outline_answer") {
-      setQuestion(null); setPins([]); setSending(false); setOverlay("auto");
-      const body = e.choice === "marked" ? e.marks.map((p,i) => `${i+1}. ${p.kind} at (${p.x}, ${p.y})`).join("\n")
-        : ({clear: "No problem reported.", skip: "Automatic review selected.", timeout: "Resumed automatically.", stopped: "Stopped."})[e.choice];
-      setSteps(prev => [...prev, {type:"step", kind:"output", title:"Canvas feedback", lang:"", body}]);
-      setMsg(e.choice === "marked" ? "Inspecting the marked areas..." : "Checking root outlines...");
-      return;
-    }
-    if (e.type === "final" || e.type === "error") {
-      setQuestion(null); setGhost(null); setStopping(false);
-      setMaskCheck(prev => prev?.status === "checking" ? { ...prev, status: "unresolved", message: "Segmentation review interrupted." } : prev);
-      setTimes(x => ({ ...x, t1: e.at_ms ?? Date.now() }));
-    }
-    if (e.type === "call" || e.type === "result" || e.type === "attempt" || e.type === "mask_review") setEvs((l) => [...l, { e, t: e.at_ms ?? Date.now() }]);
-    if (e.type === "call" && e.tool === "review_outline") {
-      setMsg("Checking segmentation at each root tip...");
-      setMaskCheck({ status: "checking", roots: [] });
-    }
-    if (e.type === "call" || e.type === "result") return;
-    if (e.type === "mask_review") {
-      setMaskCheck(e.review);
-      if (e.review.status === "corrected" || e.review.partial) {
-        compareMask("auto");
-        if (e.review.source === "markup") {
-          const boxes = e.review.roots.map(r => r.box);
-          setCam({ box: [0,1,2,3].map(i => (i < 2 ? Math.min : Math.max)(...boxes.map(b => b[i]))), key: Date.now() });
-          setFollow(false);
-        }
-      }
-      setMsg(e.review.message ?? ({ checking: "Verifying mask changes...", corrected: "Updated segmentation and traces.",
-        unchanged: "Outline checked. No change proposed.", unresolved: "Automatic review found uncertain margins." })[e.review.status]);
-    }
-    else if (e.type === "todos") setTodos(e.todos);
-    else if (e.type === "step") setSteps((s) => [...s, e]);
-    else if (e.type === "proposal") setGhost(e);
-    else if (e.type === "stack") { setStackSel(stackCount.current++); setStacks((l) => [...l, e]); setSteps((s) => [...s, { type: "step", kind: "output", title: e.mode === "code" ? "Filters from the agent's own code" : `Filter stack: ${e.names.join(" + ")} (${e.mode})`, body: e.text, lang: e.sheet ? "stack:" + e.sheet : "" }]); }
-    else if (e.type === "edit") {
-      setGhost(null);
-      setEditLog((l) => [...l, { ...e, n: l.length + 1, attempt: e.attempt != null ? e.attempt - 1 : l.filter((x) => x.status === "ok").length + (e.status === "ok" ? 1 : 0) }]);
-    }
+    else if (e.type === "stack") setStackSel(stacks.length - 1);
     else if (e.type === "attempt") {
-      setAttempts((a) => [...a, e.result]);
       if (e.result.ai_mask || e.n === 1) {
-        setGhost(null); setPlotHl(null); setHot(null); setFid(null); setStackSel(null);
+        setHot(null); setFid(null); setSegFile("auto"); setShowCanals(true);
         if (e.result.ai_mask) setOverlay("none");
-        setSegFile("auto"); setShowCanals(true);
       }
       setShown(null); setSel(null); setView("xray"); setStackSel(null); setPlotHl(null);
     }
-    else if (e.type === "images") setImages((m) => ({ ...m, [e.attempt]: e.images }));
-    else if (e.type === "layers") setLayers((m) => ({ ...m, [e.attempt]: e.layers }));
-    else if (e.type === "final") { setFinal(e); setPhase(e.result ? "done" : "error"); setStopping(false); setMsg(!e.result ? "No trace produced." : e.stopped ? "Analysis stopped. Showing what the agent had done so far." : e.result.verification_notes ? "Automatic review finished. Provisional findings are available." : e.result.review_status === "reviewed" ? "Review complete." : e.result.review_status === "flagged" ? `Review finished. Check ${flagged(e.result)}: the agents did not accept them.` : "Trace available without a completed review."); if (e.result?.verification_notes) { setSel(null); setShown(null); setTab("findings"); } else if (e.result && e.result.mask_review?.status !== "unresolved" && e.result.mask_review?.source !== "markup") setTab("findings"); }
-    else if (e.type === "error") { setPhase("error"); setMsg(e.message); }
+    else if (e.type === "final" && e.result) {
+      if (e.result.verification_notes) { setSel(null); setShown(null); setTab("findings"); }
+      else if (e.result.mask_review?.status !== "unresolved" && e.result.mask_review?.source !== "markup") setTab("findings");
+    }
   }
 
   async function stop() {
     if (!meta) return;
-    setStopping(true); setMsg("Stopping after the agent's current step…");
-    try { if (!(await stopRun(meta.id)).stopping) setStopping(false); } catch (e) { setStopping(false); setMsg(String((e as Error).message)); }
+    patchRun({ stopping: true, msg: "Stopping after the agent's current step…" });
+    try { if (!(await stopRun(meta.id)).stopping) patchRun({ stopping: false }); } catch (e) { patchRun({ stopping: false, msg: String((e as Error).message) }); }
   }
 
   function showPlot(i: number, item: number | null) {
@@ -483,7 +433,7 @@ export default function App() {
 
       <main>
         <div className="stagewrap">
-        <StatusBar frames={frames} todos={todos} running={phase === "running"} t0={times.t0} t1={times.t1} follow={follow} setFollow={setFollow} bounded={steps.some(s => s.title === "Orchestrator budget")}
+        <StatusBar frames={frames} todos={todos} running={phase === "running"} t0={t0} t1={t1} follow={follow} setFollow={setFollow} bounded={steps.some(s => s.title === "Orchestrator budget")}
           hint={phase === "done" ? (result?.verification_notes ? "Verification checklist ready" : result?.review_status === "reviewed" ? "Review complete" : result?.review_status === "flagged" ? `Check ${flagged(result)}` : "Trace only / review incomplete") : phase === "error" ? "Stopped" : phase === "ready" ? "Ready to analyse" : phase === "uploading" ? "Reading the X-ray" : meta ? "Select a tooth" : "Open an X-ray to start"} />
         <section className="stage"
           onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
@@ -800,7 +750,7 @@ export default function App() {
                   {aiEdits.map((e) => (
                     <button key={e.n} className={`${e.status === "ok" ? "" : "bad"} ${shown === e.attempt ? "on" : ""}`}
                       onClick={() => { setSel(null); setShown(e.attempt < attempts.length ? e.attempt : null); setSegFile("auto"); }}>
-                      {e.n}. {e.tool} {e.canal_id ?? ""} — {e.status === "ok" ? "done" : e.text.replace(/^Rejected: /, "refused: ").slice(0, 90)}
+                      {e.n}. {byAgent(e.agent)}{e.tool} {e.canal_id ?? ""} — {e.status === "ok" ? "done" : e.text.replace(/^Rejected: /, "refused: ").slice(0, 90)}
                     </button>
                   ))}
                 </div>
@@ -820,13 +770,13 @@ export default function App() {
 
 function StepCard({ s }: { s: Step }) {
   const icon = { say: "◆", write: "✎", edit: "±", run: "▶", output: "↳", read: "◌", tool: "◌" }[s.kind];
-  if (s.kind === "say") return <div className="say">{s.body}</div>;
+  if (s.kind === "say") return <div className="say">{s.agent && <b>{agentName(s.agent)}: </b>}{s.body}</div>;
   const sheet = s.lang.startsWith("stack:") ? s.lang.slice(6) : "";
   const open = s.kind === "run" || s.kind === "edit" || !!sheet;
-  if (s.kind === "read") return <div className="step read line"><span className="ic">{icon}</span>{s.title}</div>;
+  if (s.kind === "read") return <div className="step read line"><span className="ic">{icon}</span>{byAgent(s.agent)}{s.title}</div>;
   return (
     <details className={`step ${s.kind}`} open={open}>
-      <summary><span className="ic">{icon}</span>{s.title || s.kind}{s.kind === "write" && <em>{s.body.split("\n").length} lines</em>}</summary>
+      <summary><span className="ic">{icon}</span>{byAgent(s.agent)}{s.title || s.kind}{s.kind === "write" && <em>{s.body.split("\n").length} lines</em>}</summary>
       {sheet && <img className="stacksheet" src={sheet} alt="tooth, stacked filters, candidate lines" />}
       <pre className={sheet ? "" : s.lang}>{s.lang === "diff" ? s.body.split("\n").map((l, i) => <span key={i} className={l[0] === "+" ? "add" : l[0] === "-" ? "del" : ""}>{l + "\n"}</span>) : s.body}</pre>
     </details>

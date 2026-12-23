@@ -1,6 +1,6 @@
 /** Layout B: the agent's steps as a filmstrip under the X-ray, one card for the step on screen, and the status header. */
 import { useEffect, useRef, useState } from "react";
-import type { Frame } from "./frames";
+import { byAgent, type Frame } from "./frames";
 import type { Meta, Result, Step, Todo } from "./api";
 import { plotOf } from "./plot";
 
@@ -95,7 +95,7 @@ export function Strip({ frames, cur, meta, attempts, running, sel, setSel, pick,
             <span className="cardtext">
               <b>{cur.title}</b>
               <span>
-                {statusLabel(cur)} · {clock((cur.t1 ?? now) - cur.t0)}
+                {byAgent(cur.call.agent)}{statusLabel(cur)} · {clock((cur.t1 ?? now) - cur.t0)}
                 {cur.status === "refused" ? ` · ${cur.note}` : cur.note ? ` · ${cur.note}` : ""}
               </span>
             </span>
@@ -149,7 +149,7 @@ export function StepList({ frames, cur, meta, pick, setHot }: {
             <summary>
               <span className="n">{f.n}</span><span className="ic" aria-hidden="true">{f.icon}</span>
               <b>{f.title}</b>
-              <em>{statusLabel(f)} · {clock((f.t1 ?? f.t0) - t0)}{(f.status === "refused" || f.status === "working") && f.note ? ` · ${f.note}` : ""}</em>
+              <em>{byAgent(f.call.agent)}{statusLabel(f)} · {clock((f.t1 ?? f.t0) - t0)}{(f.status === "refused" || f.status === "working") && f.note ? ` · ${f.note}` : ""}</em>
             </summary>
             <div className="slbody">
               <button className="ghost" onClick={() => pick(k)}>Show on the X-ray{shown ? ` (${shown.lines.length} lines, ${shown.points.length} points drawn)` : ""}</button>
