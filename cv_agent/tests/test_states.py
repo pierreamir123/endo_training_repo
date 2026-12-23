@@ -47,6 +47,12 @@ class BoardTest(unittest.TestCase):
         out = r.guarded(("set", "C1", 2), lambda: r.set_trace("C1", 1, PATH, "x"), "C1")
         self.assertFalse(out.startswith("Rejected"), out)
 
+    def test_outline_stage_off_starts_at_the_engineer(self):
+        board = Board([1, 2], outline=False)
+        self.assertEqual(board.state, {1: "engineer", 2: "engineer"})
+        self.assertIsNone(board.refuse("set", "C1", 1, 1))
+        self.assertTrue(board.refuse("mask").startswith("Rejected"))
+
     def test_out_of_turn_refused(self):
         b = Board([1])
         self.assertTrue(b.record_report(1, []).startswith("Rejected"))

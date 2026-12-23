@@ -199,7 +199,7 @@ class Reviewer:
             cv2.putText(im, name, tuple(int(v) for v in p[len(p) // 2] + 4), 0, 0.6, (255, 255, 0), 1)
         return im
 
-    def picture(self, box=None, blind=False):
+    def picture(self, box=None, blind=False, negative=False):
         """-> base64 jpg: the plain X-ray crop beside the same crop with traces and a coordinate grid"""
         h, w = self.gray.shape
         if not box:
@@ -211,6 +211,7 @@ class Reviewer:
         k = min(900 / (y1 - y0), 700 / (x1 - x0))
         size = (int((x1 - x0) * k), int((y1 - y0) * k))
         plain = cv2.resize(cv2.createCLAHE(2.0, (8, 8)).apply(self.gray)[y0:y1, x0:x1], size, interpolation=cv2.INTER_CUBIC)
+        plain = 255 - plain if negative else plain
         drawn = (cv2.cvtColor(cv2.resize(self.gray[y0:y1, x0:x1], size), cv2.COLOR_GRAY2RGB)
                  if blind else cv2.resize(self._draw()[y0:y1, x0:x1], size))
         step = next(s for s in (20, 50, 100, 200, 500) if max(x1 - x0, y1 - y0) / s <= 10)
@@ -267,11 +268,11 @@ class Reviewer:
         ok, buf = cv2.imencode(".jpg", sheet, [cv2.IMWRITE_JPEG_QUALITY, 85])
         return base64.b64encode(buf).decode()
 
-    def _seen(self, text, box=None):
-        return [{"type": "text", "text": text}, {"type": "image", "base64": self.picture(box), "mime_type": "image/jpeg"}]
+    def _seen(self, text, box=None, negative=False):
+        return [{"type": "text", "text": text}, {"type": "image", "base64": self.picture(box, negative=negative), "mime_type": "image/jpeg"}]
 
     # ---- edits -------------------------------------------------------------------------------------------------
-    BUDGET, MAX_STACKS = 24, 6
+    BUDGET, MAX_STACKS = 24, 16  # stacks are shared by every agent of the team
     LOOK_PHASE = 6  # includes three supplied apical views
     MAX_FAILS = 3  # a weak model resent the same refused set_trace 80 times; after this many refusals in a row it must decide
 
@@ -835,7 +836,7 @@ class Reviewer:
         if self.support(c["centreline"]) < 0.55:
             out.append("low dark-line support: redraw it or move its points onto the dark line")
         gap = self.outline_gap(c)
-        if gap > 45:  # the tracer normally stops ~29 px short of the outline (measured on 5 cases), so only more than that is a finding
+        if gap > 45 and (self.board is None or self.board.outline):  # the tracer normally stops ~29 px short of the outline (measured on 5 cases), so only more than that is a finding
             out.append(f"{gap} px of tooth outline continue past its end (about 30 is normal): extend it, or the outline is wrong there")
         return out
 
@@ -892,7 +893,7 @@ class Reviewer:
 
             @functools.wraps(fn)
             def run(box=None, *a, **k):
-                key = (me.who, fn.__name__, me.revision, me.pending_mask, tuple(box or ()), json.dumps(me.result["canals"], default=str), tuple(me.candidates()))
+                key = (me.who, fn.__name__, me.revision, me.pending_mask, tuple(box or ()), a, tuple(sorted(k.items())), json.dumps(me.result["canals"], default=str), tuple(me.candidates()))
                 if key in seen:
                     return [{"type": "text", "text": "Same view as your last " + fn.__name__ + " of this box: nothing has changed since, "
                              "so no new picture (not counted). Act on what you saw, or zoom into a different box."}]
@@ -908,9 +909,10 @@ class Reviewer:
         @tool
         @dedupe
         @metered
-        def look(box: list[int] | None = None) -> list:
-            """See the tooth (plain X-ray left, current traces + coordinate grid right). box=[x0,y0,x1,y1] zooms."""
-            return me._seen("Current traces: " + me.summary(), box)
+        def look(box: list[int] | None = None, negative: bool = False) -> list:
+            """See the tooth (plain X-ray left, current traces + coordinate grid right). box=[x0,y0,x1,y1] zooms.
+            negative=True shows the left film as a negative (canals bright)."""
+            return me._seen("Current traces: " + me.summary(), box, negative)
 
         @tool
         @dedupe
@@ -951,7 +953,7 @@ class Reviewer:
         @exclusive
         def filter_stack(filters: list[str], mode: str = "mean", weights: list[float] | None = None, top_pct: float = 92.0, k: int = 3) -> list:
             """Run dark-line filters on this tooth and STACK them into one canal map. filters from: sato, frangi,
-            meijering, tophat, lcr, gabor, dog, objectness (SimpleITK). mode: "mean", "min" (every filter must agree), or
+            meijering, tophat, lcr, gabor, negative (the inverted film), dog, objectness (SimpleITK). mode: "mean", "min" (every filter must agree), or
             "kmeans" / "gmm" = cluster the per-pixel filter responses into k groups (2-5) and take the canal group.
             Lines found along the root become candidates S1, S2 ... (accept_candidate). Try different stacks and modes;
             lower top_pct = more lines, higher = stricter."""
@@ -1234,7 +1236,7 @@ def demo():
     import threading
     import time
     from concurrent.futures import ThreadPoolExecutor
-    r.calls, r.fails, r._seen = 0, 0, lambda text, box=None: (time.sleep(0.01), [{"type": "text", "text": text}])[1]
+    r.calls, r.fails, r._seen = 0, 0, lambda text, box=None, negative=False: (time.sleep(0.01), [{"type": "text", "text": text}])[1]
     with ThreadPoolExecutor(16) as ex:
         outs = list(ex.map(lambda i: t["look"].invoke({"box": [0, 0, 10, 10 + i]})[0]["text"], range(r.BUDGET + 4)))
     assert sum(o.startswith("Rejected") for o in outs) == 4 and r.calls == r.BUDGET + 4, (r.calls, outs)

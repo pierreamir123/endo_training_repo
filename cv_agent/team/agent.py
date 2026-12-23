@@ -33,7 +33,7 @@ from team.sandbox import DockerSandbox
 from paths import CV as HERE
 from paths import CASES, MEMORY, SKILLS
 
-PLAN = ["Trace the canals with every method", "Settle outlines and traces, root by root", "Measure and export"]
+PLAN = ["Trace the canals with every method", "Trace the canals, root by root", "Measure and export"]
 
 
 class ReadOnlyBackend(FilesystemBackend):
@@ -210,7 +210,8 @@ def run_case(d, stop=None, ask_outline=None):
                           refresh_layers=lambda revision, result: _download_layers(sb, d, f"review{revision}", result))
 
         review.budget = budget
-        review.board = Board([x["root"] for x in base["roots"]])
+        # tracing only for now; OUTLINE_STAGE=1 brings the outline phase back
+        review.board = Board([x["root"] for x in base["roots"]], outline=os.environ.get("OUTLINE_STAGE") == "1")
         review.code_refinement = True
         review.ask_outline = ask_outline
         try:

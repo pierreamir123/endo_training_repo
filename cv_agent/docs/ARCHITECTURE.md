@@ -26,7 +26,8 @@ Upload runs PRNet + GMM, then DenPAR (`models/denpar/tooth_seg.onnx`), and `mask
 
 The orchestrator (`team/team.py`) runs three subagents per root: engineer, endodontist and anatomy doctor. `tracing/states.py` enforces the order:
 
-- Outlines first: engineer, then anatomy, at most three rounds. Traces after that: engineer, endodontist, anatomy.
+- The outline phase is off for now (`OUTLINE_STAGE=1` turns it on): every root starts at tracing.
+- With it on, outlines first: engineer, then anatomy, at most three rounds. Traces after that: engineer, endodontist, anatomy.
 - Only engineers edit. Each agent is bound to its root.
 - A redrawn canal that shows less dark line or raises a new check is undone.
 - Mask edits are limited to 10% of the tooth per run. A failed retrace, a lost canal or a changed root count restores the previous outline.

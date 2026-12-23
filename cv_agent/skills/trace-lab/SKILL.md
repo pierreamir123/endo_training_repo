@@ -31,7 +31,8 @@ lines = lab.lines(ctx, st, top_pct=92)       # long lines along the root, canals
 print(lines.keys(), lab.save(ctx, st, lines, "gmm of 5 filters"))
 ```
 
-Built-in filters: sato, frangi, meijering, tophat, lcr, gabor, dog, objectness.
+Built-in filters: sato, frangi, meijering, tophat, lcr, gabor, negative, dog, objectness.
+`negative` is the inverted film (darkness, not a line shape): use it with a line filter, not alone.
 
 Judging the result: a line that appears with 2+ different stacks or modes is more likely a canal; a line that appears
 with one filter only, or hugs the root wall, is not. Every `execute` and tool call costs time: at most 2-3 scripts.

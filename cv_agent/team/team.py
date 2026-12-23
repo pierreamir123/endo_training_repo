@@ -28,7 +28,7 @@ LOOK = ("look", "evidence")
 CANAL = ("filter_stack", "lab_candidates", "set_trace", "move_point", "extend_trace", "trim_trace",
          "accept_candidate", "delete_trace")
 TOOLS = {"engineer": (*LOOK, *CANAL, "edit_mask", "extend_root", "retrace", "note"),
-         "endodontist": (*LOOK, "check_two_canals", "judge_two_canals", "note"),
+         "endodontist": (*LOOK, "filter_stack", "check_two_canals", "judge_two_canals", "note"),
          "anatomy": (*LOOK, "note")}
 
 DUTY = {
@@ -43,6 +43,16 @@ DUTY = {
                 "redo with the place). Trace phase: check each canal stays inside its root and the numbers from "
                 "measurements fit the picture, then record_anatomy, one judgement per canal."),
 }
+
+OUTLINE_TOOLS = ("edit_mask", "extend_root", "retrace", "record_mask", "record_mask_review")
+TRACE_ONLY = {
+    "engineer": ("You are the computer-vision engineer of root {n}. For every canal of your root draw the line you see on "
+                 "the film, orifice to apex, then record_report with one entry per canal. In a redo, redraw only the "
+                 "canals named."),
+    "anatomy": ("You are the anatomy doctor of root {n}. You never draw. Check each canal stays inside its root and the "
+                "numbers from measurements fit the picture, then record_anatomy, one judgement per canal."),
+}
+NO_OUTLINE = " The tooth outline is not part of this job: do not judge or report it, whatever a skill says."
 
 ORCHESTRATOR = """You run a team that traces the canals of one tooth on one periapical X-ray. You never draw.
 Each root has an engineer, an endodontist and an anatomy doctor. case_status says where every root stands and who is next.
@@ -62,6 +72,14 @@ class CanalReport(BaseModel):
     id: str
     verdict: str
     evidence: str
+
+
+FILTERS = {
+    "engineer": (" Before you draw: run filter_stack with the existing filters and look(negative=True). Where they "
+                 "disagree or a canal fades, write your own filter (trace-lab skill: lab.FILTERS, lab.save), run it with "
+                 "execute and load it with lab_candidates. In your report name the filters that show each canal."),
+    "endodontist": " Check each canal with filter_stack and look(negative=True) before you judge it.",
+}
 
 
 def lessons():
@@ -154,8 +172,13 @@ def specs(review):
             tools = [_bound(review, base[n], root, name) for n in TOOLS[role]]
             tools += _hand_ins(review, root, role)
             tools.append(workspace.save_image_tool(review.d, review.picture))
+            duty = DUTY[role]
+            if not review.board.outline:
+                tools = [t for t in tools if t.name not in OUTLINE_TOOLS]
+                duty = TRACE_ONLY.get(role, duty) + NO_OUTLINE
+            duty += FILTERS.get(role, "")
             prompt = "\n\n".join(p for p in (
-                DUTY[role].format(n=root) + f" The root is {x.get('name')}.",
+                duty.format(n=root) + f" The root is {x.get('name')}.",
                 "Coordinates are full-image pixels, from the grid on the pictures. If a call is refused, read why and "
                 "change the call. One film: never name buccal or lingual, never invent a number.",
                 roles.skill_block(role), learned, seen) if p)
@@ -210,6 +233,13 @@ class Delegation(AgentMiddleware):
         return handler(request)
 
 
+def orchestrator_prompt(outline):
+    if outline:
+        return ORCHESTRATOR
+    head, rest = ORCHESTRATOR.split("1. Outlines first", 1)
+    return head + "For each root:" + rest.split("2. Then traces:", 1)[1] + NO_OUTLINE
+
+
 def build(sandbox, review, model, weak, routes):
     """weak: middleware for non-Claude models; routes: the read-only /skills/ and /memories/ backends"""
     backend = CompositeBackend(default=sandbox, routes={**routes, **workspace.routes(review.d)})
@@ -224,7 +254,7 @@ def build(sandbox, review, model, weak, routes):
                            "open": b.done_blocker() or "every root is done"}) + "\n" + review.summary()
 
     subagents = [{**s, "middleware": [*weak, *s["middleware"]]} for s in specs(review)]
-    return create_deep_agent(model=model, system_prompt=ORCHESTRATOR, backend=backend,
+    return create_deep_agent(model=model, system_prompt=orchestrator_prompt(review.board.outline), backend=backend,
                              tools=[case_status, _bound(review, look, None, "orchestrator")], subagents=subagents,
                              memory=["/memories/AGENTS.md"],
                              middleware=[TodoListMiddleware(), *weak, Delegation(review),

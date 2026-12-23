@@ -45,6 +45,7 @@ FILTERS = {
     "tophat": lambda g: cv2.morphologyEx(g, cv2.MORPH_BLACKHAT, disk(10).astype(np.uint8)),
     "lcr": lambda g: np.maximum(cv2.GaussianBlur(g, (0, 0), 12) - cv2.GaussianBlur(g, (0, 0), 2), 0),
     "gabor": _gabor,
+    "negative": lambda g: 255 - g,  # the film's negative: a canal is bright
     "dog": lambda g: np.maximum(cv2.GaussianBlur(g, (0, 0), 6) - cv2.GaussianBlur(g, (0, 0), 1.5), 0),
 }
 if sitk:

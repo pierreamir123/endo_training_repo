@@ -5,9 +5,10 @@ MASK_STATES = ("mask", "mask_check")
 
 
 class Board:
-    def __init__(self, roots):
-        self.roots = list(roots)
-        self.state = {r: "mask" for r in self.roots}
+    def __init__(self, roots, outline=True):
+        """outline=False: the tooth outline is taken as it is and every root starts at the trace phase"""
+        self.roots, self.outline = list(roots), outline
+        self.state = {r: "mask" if outline else "engineer" for r in self.roots}
         self.rounds = {(r, phase): 0 for r in self.roots for phase in ("mask", "trace")}
         self.canals = {}  # canal id -> {root, status, why}
         self.redo = {r: set() for r in self.roots}

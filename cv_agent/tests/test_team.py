@@ -96,6 +96,22 @@ class TeamTest(unittest.TestCase):
         for name, spec in self.specs.items():
             self.assertTrue(any(isinstance(m, team.HandIn) for m in spec["middleware"]), name)
 
+    def test_no_outline_tools_when_the_stage_is_off(self):
+        self.r.board = Board([1, 2], outline=False)
+        for spec in team.specs(self.r):
+            names = {t.name for t in spec["tools"]}
+            self.assertFalse(names & {"edit_mask", "extend_root", "retrace", "record_mask", "record_mask_review"}, spec["name"])
+            self.assertNotIn("Outline phase", spec["system_prompt"])
+
+    def test_filters_and_negative_view_reach_the_tracers(self):
+        for agent in ("engineer-root-1", "endodontist-root-1"):
+            self.assertIn("filter_stack", self.names(agent))
+        look = self.tool("engineer-root-1", "look")
+        plain, negative = look.invoke({}), look.invoke({"negative": True})
+        self.assertEqual(negative[1]["type"], "image")
+        self.assertNotEqual(plain[1]["base64"], negative[1]["base64"])
+        self.assertIn("write your own filter", self.specs["engineer-root-1"]["system_prompt"])
+
     def test_silent_subagent_leaves_root_open(self):
         team.Delegation(self.r).wrap_tool_call(call("engineer-root-1", "x"), lambda _: "I will begin")
         self.assertIn("root 1", self.r.board.done_blocker())
