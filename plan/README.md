@@ -17,6 +17,7 @@ from **PRNet**. See [04-masks.md](04-masks.md).
 | [07-literature-and-skills.md](07-literature-and-skills.md) | evidence and skill text |
 | [08-tasks.md](08-tasks.md) | build order with tests |
 | [09-testing-risks.md](09-testing-risks.md) | checks and open risks |
+| [10-frontend-rebuild.md](10-frontend-rebuild.md) | new dentist UI: problems, screen, tokens, tasks |
 
 ```mermaid
 flowchart LR
