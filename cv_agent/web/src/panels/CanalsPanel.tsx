@@ -24,7 +24,7 @@ function RowCard({ id, on, pick, setHot, children, details }: {
 function CanalDetails({ c, replaced, pick }: { c: Canal; replaced: boolean; pick: (id: string) => void }) {
   return <>
     {c.review?.status === "flagged" && <p className="warn">Flagged: {c.review.why || "the agents did not accept it"}</p>}
-    {c.paired && <p className="warn">{PAIRED[c.paired.verdict ?? "none"]}. {c.paired.reason ?? "The dark band is double width with two dark lines inside."} An oval or C-shaped canal can look the same: check with an angled view or CBCT.
+    {c.paired && <p className="warn">{PAIRED[c.paired.verdict ?? "none"].replace(/([^?])$/, "$1.")} {c.paired.reason ?? "The dark band is double width with two dark lines inside."} An oval or C-shaped canal can look the same: check with an angled view or CBCT.
       {" "}<button type="button" className="link" onClick={() => pick(`p:${c.id}`)}>Show the wide part</button></p>}
     {replaced && <p>The agent redrew this canal. The tracer's first line is under “Not in the result”.</p>}
     <dl>
