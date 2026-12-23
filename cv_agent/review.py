@@ -83,7 +83,8 @@ class Reviewer:
         self.staging = False
         self.pending_mask = self.trace_edited = False
         self.calls = 0  # tool calls used so far
-        self.board, self.acting = None, None  # states.Board gates for the agent team; acting = the root of the caller
+        self.board = None  # states.Board gates for the agent team
+        self._caller = threading.local()  # acting = root of the calling agent, who = its name; roots run in parallel threads
         self.mask_changed, self.tooth_px0, self.backup = 0, int(self.tooth.sum()), None
         self.mask_open = False  # True = phase 0 (fix the tooth outline at every apex) is not done: no canal edit, no decision yet
         self.looks = 0  # new look pictures so far; before the first cv-engineer job only LOOK_PHASE are allowed
@@ -273,6 +274,9 @@ class Reviewer:
     BUDGET, MAX_STACKS = 24, 6
     LOOK_PHASE = 6  # includes three supplied apical views
     MAX_FAILS = 3  # a weak model resent the same refused set_trace 80 times; after this many refusals in a row it must decide
+
+    acting = property(lambda self: getattr(self._caller, "acting", None), lambda self, v: setattr(self._caller, "acting", v))
+    who = property(lambda self: getattr(self._caller, "who", None), lambda self, v: setattr(self._caller, "who", v))
 
     def guarded(self, key, fn, cid=None, root=None):
         """run an edit; refuse a resend of a refused call, and stop edits after MAX_FAILS refusals in a row.
@@ -888,7 +892,7 @@ class Reviewer:
 
             @functools.wraps(fn)
             def run(box=None, *a, **k):
-                key = (fn.__name__, me.revision, me.pending_mask, tuple(box or ()), json.dumps(me.result["canals"], default=str), tuple(me.candidates()))
+                key = (me.who, fn.__name__, me.revision, me.pending_mask, tuple(box or ()), json.dumps(me.result["canals"], default=str), tuple(me.candidates()))
                 if key in seen:
                     return [{"type": "text", "text": "Same view as your last " + fn.__name__ + " of this box: nothing has changed since, "
                              "so no new picture (not counted). Act on what you saw, or zoom into a different box."}]
@@ -926,14 +930,14 @@ class Reviewer:
         def set_trace(canal_id: str, root: int, points: list[list[int]], reason: str, snap: bool = True) -> list:
             """Draw a new canal (next unused C number, e.g. C3) or redraw an existing one. points = [x,y] waypoints (grid numbers) from orifice to
             apex, 4-8 of them on the dark canal line; the path snaps to the darkest line between them."""
-            return me._seen(me.guarded(('set', canal_id, root, str(points), snap), lambda: me.set_trace(canal_id, root, points, reason, snap), canal_id))
+            return me._seen(me.guarded(('set', canal_id, root, str(points), snap), lambda: me.set_trace(canal_id, root, points, reason, snap), canal_id, root))
 
         @tool
         @metered
         @exclusive
         def accept_candidate(candidate: str, canal_id: str, root: int, reason: str) -> list:
             """Make a numbered yellow candidate (R1, R2 ...) a canal. Prefer this to drawing coordinates yourself."""
-            return me._seen(me.guarded(('acc', candidate, canal_id, root), lambda: me.accept_candidate(candidate, canal_id, root, reason), canal_id))
+            return me._seen(me.guarded(('acc', candidate, canal_id, root), lambda: me.accept_candidate(candidate, canal_id, root, reason), canal_id, root))
 
         @tool
         @metered
