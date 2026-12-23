@@ -139,7 +139,7 @@ browser check with a public case, commit. The app must work after each task.
 - `App.tsx` still holds the top bar, stage and panels; `src/shell/` has `ToolRail`, `Menu` and `Icon`.
 
 ### 5. Canals panel
-- [ ] Rows, source switches, details, two-canal warnings, distances, flags.
+- [x] Rows, source switches, details, two-canal warnings, distances, flags.
 
 ### 6. Agent and Dx panels, timeline
 - [ ] Steps grouped by agent, plan, stop, consent, mask question, code and logs, replay, follow-agent.

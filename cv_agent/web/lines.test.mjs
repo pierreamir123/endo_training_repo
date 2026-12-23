@@ -1,7 +1,7 @@
 // Run with node --experimental-strip-types --test lines.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { distance, distanceText, lines, matched, nearest } from "./src/lines.ts";
+import { distance, distanceText, lengthText, lines, matched, nearest, rows } from "./src/lines.ts";
 
 const L = (x) => [[x, 0], [x, 50], [x, 100]];
 const tracer = (id, x, more) => ({ id, root: 1, kind: "visible", methods: ["profile", "frangi"], centreline: L(x), ...more });
@@ -63,4 +63,21 @@ test("a dentist trace counts only for the canal closest to it", () => {
   const [c1, c2] = ls;
   assert.equal(matched(c1, ls, [{ points: L(14), label: "" }]).median, 4);
   assert.equal(matched(c2, ls, [{ points: L(14), label: "" }]), null);
+});
+
+test("rows: each canal, then the dentist trace of that canal, then what is not in the result", () => {
+  const traces = [{ points: L(44), label: "ML" }, { points: L(300), label: "" }];
+  const e = { tool: "set_trace", canal_id: "C1", status: "rejected", attempt: 0, n: 1, text: "Rejected: x", tried: L(5) };
+  const ls = lines([res(tracer("C1", 10), tracer("C2", 40, { root: 2 })), res(agent("C1", 12), tracer("C2", 40, { root: 2 }))], null, { traces }, [e]);
+  const { used, unused } = rows(ls, traces);
+  assert.deepEqual(used.map((r) => [r.id, r.line.label, r.root, r.near?.median ?? null]),
+    [["c:C1", "A C1", 1, null], ["c:C2", "T C2", 2, 4], [ls.find((l) => l.label === "D1 ML").key, "D1 ML", 2, null], [ls.find((l) => l.label === "D2").key, "D2", null, null]]);
+  assert.deepEqual(unused.map((r) => [r.line.label, r.line.note !== ""]), [["R1", true], ["T C1", true]]);
+});
+
+test("a length is the measured one for a canal, and follows the line for a trace", () => {
+  const ls = lines([res(tracer("C1", 10, { length_mm: 13.4, length_px: 670 }))], null, { traces: [{ points: L(7), label: "" }] }, []);
+  assert.equal(lengthText(ls[0], 0.02), "13.4 mm");
+  assert.equal(lengthText(ls[1], 0.02), "2.0 mm");
+  assert.equal(lengthText(ls[1], null), "100 px");
 });

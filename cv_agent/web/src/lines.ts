@@ -85,3 +85,19 @@ export function distanceText(n: Nearest, mmPerPx: number | null) {
   const say = (px: number) => (mmPerPx ? `${(px * mmPerPx).toFixed(2)} mm` : `${Math.round(px)} px`);
   return `Distance to your trace ${n.label}: median ${say(n.median)}, largest ${say(n.max)}`;
 }
+
+export type Row = { id: string; line: Line; root: number | null; near: Nearest | null };
+/** the Canals list: every canal of the result with the dentist's trace of it below, and the lines that are not in the result */
+export function rows(all: Line[], traces: Doctor["traces"]): { used: Row[]; unused: Row[] } {
+  const canals = all.filter((l) => l.canal).map((l) => ({ id: `c:${l.canal!.id}`, line: l, root: l.canal!.root as number | null, near: matched(l, all, traces) }));
+  const mine = all.filter((l) => l.source === "dentist").map((l) => ({ id: l.key, line: l, root: canals.find((c) => c.near?.label === l.label)?.root ?? null, near: null }));
+  return {
+    used: [...canals.flatMap((c) => [c, ...mine.filter((m) => canals.find((k) => k.near?.label === m.line.label) === c)]), ...mine.filter((m) => m.root == null)],
+    unused: all.filter((l) => !l.canal && l.source !== "dentist").map((l) => ({ id: l.key, line: l, root: null, near: null })),
+  };
+}
+export function lengthText(l: Line, mmPerPx: number | null) {
+  if (l.canal?.length_mm != null) return `${l.canal.length_mm.toFixed(1)} mm`;
+  const px = l.canal?.length_px ?? l.points.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l.points[i][0], p[1] - l.points[i][1]), 0);
+  return mmPerPx ? `${(px * mmPerPx).toFixed(1)} mm` : `${Math.round(px)} px`;
+}

@@ -12,13 +12,13 @@ import { clearRun, patchRun, receiveRun, useRun, type Phase } from "./state/run"
 import { lines as buildLines, type Source } from "./lines";
 import ToothChart from "./ToothChart";
 import { ANNOTATION_TOOLS } from "./annotationTools";
-import { agentName, byAgent, findings as buildFindings, frames as buildFrames } from "./frames";
+import { agentName, byAgent, bounds, findings as buildFindings, frames as buildFrames } from "./frames";
 import { StatusBar, StepList, Strip } from "./Activity";
 import Icon from "./shell/Icon";
 import Menu from "./shell/Menu";
 import ToolRail from "./shell/ToolRail";
 import { DoctorPanel, type DoctorSection, type MaskTool } from "./workspace/DoctorPanel";
-import FindingsPanel from "./workspace/FindingsPanel";
+import CanalsPanel from "./panels/CanalsPanel";
 import { METHOD_NAMES } from "./methodNames";
 
 const SOURCES: [Source, string][] = [["tracer", "Tracer"], ["agent", "Agent"], ["dentist", "Dentist"], ["refused", "Refused"]];
@@ -140,13 +140,14 @@ export default function App() {
   const found = useMemo(() => (result ? buildFindings(result, (meta?.width ?? 1000) / 25) : []), [result, meta?.width]);
   const [fid, setFid] = useState<string | null>(null);                 // finding picked in the Findings tab
   const onFindings = tab === "findings" && !!result;
-  const fsel = onFindings ? found.find((x) => x.id === fid) ?? null : null;
   useEffect(() => { setFid(null); }, [result]);
+  /** a finding, or a line's key when it is no finding (the dentist's, replaced and refused lines) */
+  const lineAt = (id: string | null) => (id ? lines.find((l) => l.key === id || (l.canal && id.endsWith(`:${l.canal.id}`))) : undefined);
   function pickFinding(id: string | null) {
-    setFid(id); setView("xray");
-    const source = lines.find((l) => l.canal && id?.endsWith(`:${l.canal.id}`))?.source ?? "tracer";
+    const line = lineAt(id), source = line?.source ?? "tracer";
+    setFid(id); setView("xray"); setFollow(false);
     if (id) setShow((s) => ({ ...s, [source]: true }));
-    setCam({ box: found.find((x) => x.id === id)?.box ?? null, key: Date.now() });
+    setCam({ box: found.find((x) => x.id === id)?.box ?? (line ? bounds(line.points, (meta?.width ?? 1000) / 25) : null), key: Date.now() });
   }
   const corrected = result?.mask_view;
   const latestMask = (final?.result ?? attempts.at(-1))?.mask_view;
@@ -507,8 +508,9 @@ export default function App() {
                 }}
                 stack={stackSel != null ? stacks[stackSel] : null} layer={layer} opacity={question && overlay === "apex" ? 1 : opacity} onPick={(id, mod) => onPick(id, mod || multi)}
                 cam={cam} onZoom={setZoom} onUserCamera={() => setFollow(false)}
-                focus={onFindings ? (fsel?.box ? { box: fsel.box, label: fsel.title } : null) : focused}
-                marks={onFindings ? (showCanals ? found : []) : sel != null ? frames.slice(0, sel + 1) : []}
+                focus={onFindings ? null : focused}
+                hotLine={tab === "findings" ? lineAt(hot ?? fid)?.key ?? null : null} onLine={drawing || region || adjust || question ? undefined : (l) => { setTab("findings"); pickFinding(l.canal ? `c:${l.canal.id}` : l.key); }}
+                marks={onFindings ? found.filter((x) => !x.id.startsWith("c:") && (x.id === fid || x.id === hot)) : sel != null ? frames.slice(0, sel + 1) : []}
                 hot={hot ?? (onFindings ? fid : phase === "running" || sel != null ? cur?.id ?? null : null)}
                 onMark={(id) => (onFindings ? pickFinding(id) : pickStep(frames.findIndex((f) => f.id === id)))}
                 plot={meta && cur?.res && !onFindings && (phase === "running" || sel != null) ? plotOf(cur.res.text, meta.width, meta.height, CODE.has(cur.call.tool)) : null} plotHl={plotHl}
@@ -574,16 +576,15 @@ export default function App() {
 
         <aside className="panel">
           <div className="tabs" role="tablist" aria-label="Panels">
-            {([["findings", "Canals", !result], ["agent", "Agent", false], ["doctor", "Dentist", !meta || locked]] as const).map(([id, name, off]) => (
+            {([["findings", "Canals", !meta], ["agent", "Agent", false], ["doctor", "Dentist", !meta || locked]] as const).map(([id, name, off]) => (
               <button key={id} role="tab" aria-selected={tab === id} aria-controls="panel" className={tab === id ? "on" : ""} disabled={off} onClick={() => setTab(id)}>
                 {name}{id === "findings" && result ? ` (${result.canal_count})` : ""}{id === "agent" && phase === "running" && <span className="live">live</span>}</button>
             ))}
           </div>
           <div className="panelbody" id="panel" role="tabpanel">
-          {tab === "findings" && result && meta ? <>
-            {lines.length > 0 && sourceSwitches}
-            <FindingsPanel lines={lines} traces={rec.traces} r={result} meta={meta} items={found} sel={fid} pick={pickFinding} setHot={setHot} final={final} />
-          </> : tab === "doctor" && meta ? (
+          {tab === "findings" && meta ? (
+            <CanalsPanel lines={lines} traces={rec.traces} r={result} meta={meta} items={found} sel={fid} pick={pickFinding} setHot={setHot} final={final} switches={sourceSwitches} onDraw={canDraw ? toggleDraw : null} />
+          ) : tab === "doctor" && meta ? (
             <DoctorPanel key={meta.id} rec={rec} setRec={setRec} section={section} setSection={setSection} onFocusAnnotation={uid => { setFocusAnnotationUID(uid); setView("xray"); }} draft={draft} setDraft={setDraft} drawing={drawing} setDrawing={setDrawing} mask={mask} adjust={adjust} setAdjust={setAdjust} tool={annotationTool} setTool={(name) => { setAnnotationTool(name); if (name) { setView("xray"); setAdjust(false); } }} calibrated={!!meta.mm_per_px} />
           ) : (
             <div className="feed">

@@ -79,6 +79,8 @@ type Props = {
   marks?: Mark[];                // one marker per agent step that has a place on the image
   hot?: string | null;            // the step whose box is lit (hovered card, or the step on screen)
   onMark?: (id: string) => void;
+  hotLine?: string | null;        // key of the line under the pointer or selected in the list: drawn thicker
+  onLine?: (l: Line) => void;     // its label was clicked
   cam?: { box: number[] | null; key: number; zoom?: number } | null;  // a new key = move the camera to box (null = whole image), or only zoom by a factor
   onZoom?: (percent: number) => void; // 100 = the whole image fits
   onUserCamera?: () => void;      // the dentist panned or zoomed
@@ -111,7 +113,7 @@ function Paired({ id, p, fb }: { id: string; p: NonNullable<Canal["paired"]>; fb
   );
 }
 
-export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, maskOpacity = 0.65, segFile, showCanals, layer, opacity, onPick, lines, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, cam, onZoom, onUserCamera, annotationTool, focusAnnotationUID, savedAnnotations, onAnnotations }: Props) {
+export default function Viewer({ meta, selected, outlines, pulp, result, showSeg, maskOpacity = 0.65, segFile, showCanals, layer, opacity, onPick, lines, pins, draft, drawing, onPoint, closed, live, handles, onTraceEdit, stack, focus, plot, plotHl, marks, hot, onMark, hotLine, onLine, cam, onZoom, onUserCamera, annotationTool, focusAnnotationUID, savedAnnotations, onAnnotations }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const vpRef = useRef<Types.IStackViewport | null>(null);
   const imageId = useRef("");
@@ -355,12 +357,12 @@ export default function Viewer({ meta, selected, outlines, pulp, result, showSeg
             )}
             {lines.map((l) => {
               const old = l.source === "tracer" && !l.canal, at = (old || l.source === "refused" ? l.points[0] : l.points.at(-1)!), open = why === l.key;
-              const toggle = () => setWhy(open ? null : l.key), free = !drawing && !annotationTool;
+              const free = !drawing && !annotationTool, act = l.source === "refused" ? () => setWhy(open ? null : l.key) : onLine && free ? () => onLine(l) : null;
               return (
-                <g key={l.key} className={`tline ${l.source} ${l.flagged ? "flagged" : ""} ${old ? "old" : ""}`}>
+                <g key={l.key} className={`tline ${l.source} ${l.flagged ? "flagged" : ""} ${old ? "old" : ""} ${hotLine === l.key ? "hot" : ""}`}>
                   <polyline points={poly(l.points)} />
-                  <g {...(l.source === "refused" && { className: free ? "ask" : "", role: "button", tabIndex: 0, "aria-expanded": open, "aria-label": `Refused line ${l.label}. ${l.note}`,
-                    onClick: toggle, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } } })}>
+                  <g {...(act && { className: free ? "ask" : "", role: "button", tabIndex: 0, "aria-label": l.source === "refused" ? `Refused line ${l.label}. ${l.note}` : `Show ${l.label} in the list`,
+                    onClick: act, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); } } })}>
                     {l.source === "refused" && <polyline points={poly(l.points)} className="hit" />}
                     <text x={at[0] + ui * 0.6} y={at[1]} fontSize={ui * 1.1}>{l.label}{open ? ` refused: ${l.note}` : ""}</text>
                   </g>
