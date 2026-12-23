@@ -6,7 +6,7 @@ export type Frame = {
   id: string; n: number; call: CallEv; res: ResultEv | null; t0: number; t1: number | null;
   attempt: number;          // index into `attempts`: the traces as they were after this step
   status: "working" | "done" | "accepted" | "refused" | "stopped";
-  title: string; note: string; icon: string; box: Box | null; focus: boolean;
+  title: string; note: string; box: Box | null; focus: boolean;
 };
 
 const ROLES: Record<string, string> = { engineer: "Engineer", endodontist: "Endodontist", anatomy: "Anatomy doctor", orchestrator: "Orchestrator" };
@@ -20,38 +20,45 @@ export const byAgent = (agent?: string | null) => (agent ? `${agentName(agent)} 
 
 const EDITS = new Set(["set_trace", "move_point", "extend_trace", "trim_trace", "accept_candidate", "delete_trace", "edit_mask", "retrace"]);
 const id = (c: CallEv) => (c.canal_id ? ` ${c.canal_id}` : "");
-const TOOLS: Record<string, [string, (c: CallEv, where: string) => string]> = {
-  look: ["◉", (c, w) => (c.box ? `Looking at ${w}` : "Looking at the whole tooth")],
-  evidence: ["⌕", (c, w) => (c.box ? `Searching ${w} for hidden canals` : "Searching the tooth for hidden canals")],
-  filter_stack: ["◐", () => "Enhancing dark lines on the tooth"],
-  lab_candidates: ["◐", () => "Checking its own image enhancement"],
-  set_trace: ["✎", (c) => `Drawing canal${id(c)}`],
-  accept_candidate: ["+", (c) => `Adding a suggested canal${id(c) ? " as" + id(c) : ""}`],
-  delete_trace: ["−", (c) => `Removing canal${id(c)}`],
-  move_point: ["✎", (c) => `Adjusting canal${id(c)}`],
-  extend_trace: ["↧", (c) => `Lengthening canal${id(c)}`],
-  trim_trace: ["↥", (c) => `Shortening canal${id(c)}`],
-  inspect_original: ["C", () => "Inspecting current canal paths"],
-  search_mask: ["M", () => "Comparing graph cut and local threshold masks"],
-  revise_mask: ["M", () => "Revising code after image review"],
-  refine_mask: ["M", () => "Writing and running mask correction code"],
-  focus_outline: ["M", () => "Rechecking uncertain tips on magnified X-rays"],
-  review_outline: ["M", () => "Checking the segmentation at every root tip"],
-  extend_root: ["+", (c) => `Extending the outline near ${id(c)}`],
-  mask_ok: ["M", () => "Accepting the current segmentation"],
-  edit_mask: ["▱", () => "Correcting the tooth outline"],
-  retrace: ["↻", () => "Tracing again with the corrected outline"],
-  check_two_canals: ["⫴", (c) => `Checking if${id(c) || " it"} is two canals`],
-  judge_two_canals: ["⫴", (c) => `Deciding if${id(c) || " it"} is two canals`],
-  submit_decision: ["✓", () => "Writing its conclusion"],
-  task: ["◇", (c) => `Asking ${agentName(c.to) || "an agent"}${c.brief ? ": " + c.brief.slice(0, 70) : ""}`],
-  execute: ["⚙", (c) => { const t = c.code?.match(/^#\s*(.+)$/m)?.[1]; return t ? `Code: ${t.slice(0, 80)}` : "Running an extra image analysis"; }],
-  write_file: ["⚙", () => "Preparing an extra image analysis"],
-  edit_file: ["⚙", () => "Preparing an extra image analysis"],
+const TOOLS: Record<string, (c: CallEv, where: string) => string> = {
+  look: (c, w) => (c.box ? `Looking at ${w}` : "Looking at the whole tooth"),
+  evidence: (c, w) => (c.box ? `Searching ${w} for hidden canals` : "Searching the tooth for hidden canals"),
+  filter_stack: () => "Enhancing dark lines on the tooth",
+  lab_candidates: () => "Checking its own image enhancement",
+  set_trace: (c) => `Drawing canal${id(c)}`,
+  accept_candidate: (c) => `Adding a suggested canal${id(c) ? " as" + id(c) : ""}`,
+  delete_trace: (c) => `Removing canal${id(c)}`,
+  move_point: (c) => `Adjusting canal${id(c)}`,
+  extend_trace: (c) => `Lengthening canal${id(c)}`,
+  trim_trace: (c) => `Shortening canal${id(c)}`,
+  inspect_original: () => "Inspecting current canal paths",
+  search_mask: () => "Comparing graph cut and local threshold masks",
+  revise_mask: () => "Revising code after image review",
+  refine_mask: () => "Writing and running mask correction code",
+  focus_outline: () => "Rechecking uncertain tips on magnified X-rays",
+  review_outline: () => "Checking the segmentation at every root tip",
+  extend_root: (c) => `Extending the outline near ${id(c)}`,
+  mask_ok: () => "Accepting the current segmentation",
+  edit_mask: () => "Correcting the tooth outline",
+  retrace: () => "Tracing again with the corrected outline",
+  check_two_canals: (c) => `Checking if${id(c) || " it"} is two canals`,
+  judge_two_canals: (c) => `Deciding if${id(c) || " it"} is two canals`,
+  submit_decision: () => "Writing its conclusion",
+  task: (c) => `Asking ${agentName(c.to) || "an agent"}${c.brief ? ": " + c.brief.slice(0, 70) : ""}`,
+  execute: (c) => { const t = c.code?.match(/^#\s*(.+)$/m)?.[1]; return t ? `Code: ${t.slice(0, 80)}` : "Running an extra image analysis"; },
+  write_file: () => "Preparing an extra image analysis",
+  edit_file: () => "Preparing an extra image analysis",
+  note: () => "Writing a note for the other agents",
+  record_review: () => "Recording its review",
+  record_anatomy: () => "Recording the anatomy check",
+  record_report: () => "Reporting its result",
+  case_status: () => "Checking what is left to do",
+  measurements: () => "Reading the measurements",
 };
-const READING: [string, () => string] = ["≡", () => "Reading its notes"];
+const READING = () => "Reading its notes";
 
 const REASONS: [RegExp, string][] = [
+  [/somewhere else/i, "the new line is not on that canal"],
   [/budget/i, "it used all its actions for this run"],
   [/editing is closed/i, "too many edits in a row were refused"],
   [/already sent/i, "the same edit was already refused"],
@@ -122,9 +129,9 @@ export function frames(evs: Timed[], running: boolean, pad: number): Frame[] {
       const attempt = Math.max(0, results.length - 1), r = results[attempt] ?? null;
       const b = e.box?.length === 4 ? (e.box as Box) : bounds(e.points ?? (e.at ? [e.at] : []), pad)
         ?? bounds(r?.canals.find((k) => k.id === e.canal_id)?.centreline ?? [], pad);
-      const [icon, say] = TOOLS[e.tool] ?? READING;
+      const say = TOOLS[e.tool] ?? READING;
       out.push({ id: e.id, n: out.length + 1, call: e, res: null, t0: t, t1: null, attempt, status: "working",
-        title: say(e, b ? region(b, r) : "this area"), note: e.reason ?? "", icon, box: b,
+        title: say(e, b ? region(b, r) : "this area"), note: e.reason ?? "", box: b,
         focus: (e.tool === "look" || e.tool === "evidence") && e.box?.length === 4 });
     } else if (e.type === "mask_review" && e.review.status === "checking" && e.review.message) {
       const f = out.find(x => x.call.tool === "review_outline" && !x.res);
@@ -145,3 +152,19 @@ export function frames(evs: Timed[], running: boolean, pad: number): Frame[] {
   if (!running) out.forEach((f) => { if (f.status === "working") f.status = "stopped"; });
   return out;
 }
+
+export type Group = { name: string; items: { f: Frame; i: number }[]; refused: number; working: number };
+/** the steps of each agent, agents in the order they first acted; i = place in the run */
+export function groups(all: Frame[]): Group[] {
+  const named = all.some((f) => f.call.agent), out = new Map<string, Group>();
+  all.forEach((f, i) => {
+    const name = agentName(f.call.agent) || (named ? "Orchestrator" : "Agent"); // a team run leaves the orchestrator's own calls unnamed
+    const g = out.get(name) ?? { name, items: [], refused: 0, working: 0 };
+    g.items.push({ f, i });
+    if (f.status === "refused") g.refused++;
+    if (f.status === "working") g.working++;
+    out.set(name, g);
+  });
+  return [...out.values()];
+}
+export const matches = (f: Frame, q: string) => [f.title, f.note, f.call.tool, f.call.code, f.res?.text].some((x) => x?.toLowerCase().includes(q.toLowerCase()));

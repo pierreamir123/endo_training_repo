@@ -2,13 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { byAgent, type Frame } from "./frames";
 import Icon from "./shell/Icon";
-import type { Meta, Result, Step, Todo } from "./api";
-import { plotOf } from "./plot";
+import type { Meta, Result, Todo } from "./api";
 import { sourceOf } from "./lines";
 
-const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+export const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 const WORDS = { working: "Working", done: "Done", accepted: "Accepted", refused: "Refused", stopped: "Stopped" };
-const statusLabel = (f: Frame) =>
+export const statusLabel = (f: Frame) =>
   f.call.tool === "review_outline" && f.status === "refused" ? "Unresolved" : WORDS[f.status];
 
 /** ticks once a second while `on` */
@@ -39,10 +38,9 @@ export function Thumb({ box, meta, result, tried }: { box: number[] | null; meta
 type StripProps = {
   frames: Frame[]; cur: Frame | null; meta: Meta; attempts: Result[]; running: boolean; sel: number | null;
   setSel: (i: number | null) => void; pick: (i: number) => void; setHot: (id: string | null) => void;
-  steps: Step[];
 };
 
-export function Strip({ frames, cur, meta, attempts, running, sel, setSel, pick, setHot, steps }: StripProps) {
+export function Strip({ frames, cur, meta, attempts, running, sel, setSel, pick, setHot }: StripProps) {
   const [playing, setPlaying] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const now = useNow(running);
@@ -66,7 +64,6 @@ export function Strip({ frames, cur, meta, attempts, running, sel, setSel, pick,
     setPlaying(true);
   };
   const go = (d: number) => { setPlaying(false); pick(Math.min(frames.length - 1, Math.max(0, (sel == null ? frames.length : i) + d))); };
-  const logs = steps.filter((s) => s.kind !== "say");
   return (
     <section className="strip" aria-label="what the agent did">
       <div className="striprow">
@@ -93,19 +90,18 @@ export function Strip({ frames, cur, meta, attempts, running, sel, setSel, pick,
       {cur && (
         <div className={`card ${cur.status}`} onMouseEnter={() => setHot(cur.id)} onMouseLeave={() => setHot(null)}>
           <button className="cardmain" onClick={() => pick(i)} title="zoom to this step">
-            <span className="cardicon" aria-hidden="true">{cur.icon}</span>
+            <span className="cardicon" aria-hidden="true">{cur.n}</span>
             <span className="cardtext">
               <b>{cur.title}</b>
               <span>
-                {byAgent(cur.call.agent)}{statusLabel(cur)} · {clock((cur.t1 ?? now) - cur.t0)}
-                {cur.status === "refused" ? ` · ${cur.note}` : cur.note ? ` · ${cur.note}` : ""}
+                {byAgent(cur.call.agent)}{statusLabel(cur)}, {clock((cur.t1 ?? now) - cur.t0)}
+                {cur.note && `: ${cur.note}`}
               </span>
             </span>
           </button>
           <details>
             <summary>Details</summary>
-            <pre>{cur.res ? cur.res.text : "waiting for the answer..."}</pre>
-            {logs.length > 0 && <p>Code and full logs for the whole run are under “Code and logs” in the Agent tab.</p>}
+            <pre>{cur.res ? cur.res.text : "Waiting for the answer."}</pre>
           </details>
         </div>
       )}
@@ -137,39 +133,5 @@ export function StatusBar({ frames, todos, running, hint, t0, t1, follow, setFol
       </>}
       {running && <button className="stop" disabled={stopping} onClick={stop} title="End the analysis after the agent's current step. The traces so far are kept.">{stopping ? "Stopping" : "Stop"}</button>}
     </div>
-  );
-}
-
-/** every step the agent took, in order, each with what it asked for and what came back; the output's coordinates are drawn on the X-ray */
-export function StepList({ frames, cur, meta, pick, setHot }: {
-  frames: Frame[]; cur: Frame | null; meta: Meta; pick: (i: number) => void; setHot: (id: string | null) => void;
-}) {
-  if (!frames.length) return null;
-  const t0 = frames[0].t0;
-  return (
-    <section className="steplist" aria-label="every step the agent took">
-      <h3>Every step ({frames.length})</h3>
-      {frames.map((f, k) => {
-        const shown = f.res ? plotOf(f.res.text, meta.width, meta.height) : null;
-        const args = Object.entries(f.call).filter(([key, v]) => !["type", "id", "tool", "at_ms"].includes(key) && v != null);
-        return (
-          <details key={f.id} className={`sl ${f.status} ${cur?.id === f.id ? "on" : ""}`} open={cur?.id === f.id}
-            onMouseEnter={() => setHot(f.id)} onMouseLeave={() => setHot(null)}>
-            <summary>
-              <span className="n">{f.n}</span><span className="ic" aria-hidden="true">{f.icon}</span>
-              <b>{f.title}</b>
-              <em>{byAgent(f.call.agent)}{statusLabel(f)} · {clock((f.t1 ?? f.t0) - t0)}{(f.status === "refused" || f.status === "working") && f.note ? ` · ${f.note}` : ""}</em>
-            </summary>
-            <div className="slbody">
-              <button className="ghost" onClick={() => pick(k)}>Show on the X-ray{shown ? ` (${shown.lines.length} lines, ${shown.points.length} points drawn)` : ""}</button>
-              <div className="slh">{f.call.tool}</div>
-              <pre>{args.length ? args.map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join("\n") : "(no arguments)"}</pre>
-              <div className="slh">Output</div>
-              <pre>{f.res ? f.res.text : "waiting for the answer..."}</pre>
-            </div>
-          </details>
-        );
-      })}
-    </section>
   );
 }

@@ -142,8 +142,9 @@ browser check with a public case, commit. The app must work after each task.
 - [x] Rows, source switches, details, two-canal warnings, distances, flags.
 
 ### 6. Agent and Dx panels, timeline
-- [ ] Steps grouped by agent, plan, stop, consent, mask question, code and logs, replay, follow-agent.
-- [ ] Diagnosis, roots, notes, segmentation correction, Smart region, feedback, report and export links.
+- [x] Steps grouped by agent, plan, stop, consent, mask question, code and logs, replay, follow-agent.
+- [x] Diagnosis, roots, notes, segmentation correction, Smart region, feedback, report and export links.
+- Report and export links stay in the Canals tab, because the Dentist tab is closed for archived runs.
 
 ### 7. Finish
 - [ ] Keyboard-only pass: open a case, select a tooth, run the quick trace, step through canals, save.

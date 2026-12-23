@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { flagged, sendFeedback, type Canal, type Doctor, type Meta, type Result } from "../api";
+import { flagged, type Canal, type Doctor, type Meta, type Result } from "../api";
 import { METHOD_NAMES } from "../methodNames";
 import { PAIRED, type Finding } from "../frames";
 import { distanceText, lengthText, rows, type Line, type Row } from "../lines";
@@ -43,10 +43,10 @@ function CanalDetails({ c, replaced, pick }: { c: Canal; replaced: boolean; pick
 const SOURCE = { tracer: "Tracer", agent: "Agent", dentist: "You", refused: "Refused" };
 
 /** every canal as a row, by root: who drew it, its length, its flag and how far it is from the dentist's own trace */
-export default function CanalsPanel({ lines, traces, r, meta, items, sel, pick, setHot, final, switches, onDraw }: {
+export default function CanalsPanel({ lines, traces, r, meta, items, sel, pick, setHot, final, switches, onDraw, onFeedback }: {
   lines: Line[]; traces: Doctor["traces"]; r: Result | null; meta: Meta; items: Finding[]; sel: string | null; pick: (id: string | null) => void; setHot: (id: string | null) => void;
   final: { run_id?: string; script: string; search_log: string; plan?: string } | null;
-  switches: ReactNode; onDraw: (() => void) | null;
+  switches: ReactNode; onDraw: (() => void) | null; onFeedback: (() => void) | null;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -100,7 +100,7 @@ export default function CanalsPanel({ lines, traces, r, meta, items, sel, pick, 
     <div className="findings canals" ref={box}>
       {lines.length > 0 && switches}
       {!r && <p className="empty">{traces.length ? "No analysis yet. These are your own traces." : "No canals yet. Run the analysis in the Agent tab, or draw a canal yourself."}</p>}
-      {r?.verification_notes && <details className="step plan" open><summary>Provisional canal review</summary><pre>{r.verification_notes}</pre></details>}
+      {r?.verification_notes && <details className="step" open><summary>Provisional canal review</summary><pre>{r.verification_notes}</pre></details>}
       {r && !r.verification_notes && r.review_status !== "reviewed" && <p className="notice">{r.review_status === "pending_retrace"
         ? "The mask changed without a successful retrace. These paths belong to the previous mask."
         : r.review_status === "flagged" ? `The agents did not accept ${flagged(r)}. Check them on the X-ray.`
@@ -135,7 +135,11 @@ export default function CanalsPanel({ lines, traces, r, meta, items, sel, pick, 
       {doubts.length > 0 && <details className="fold" open={doubts.some((x) => x.id === sel) || undefined}>
         <summary>To double-check ({doubts.length})</summary><ul className="rows">{doubts.map(doubt)}</ul></details>}
       {r && <ResultNotes r={r} final={final} />}
-      {r && final && <RunFooter key={final.run_id ?? meta.id} caseId={meta.id} r={r} final={final} />}
+      {r && final && <div className="bar">
+        <a className="export" href={`/api/cases/${final.run_id ?? meta.id}/report.pdf`} download>Report (PDF)</a>
+        <a className="export" href={`/api/cases/${final.run_id ?? meta.id}/export.zip`} download>Masks, traces, measurements (ZIP)</a>
+        {onFeedback && r.review_status !== "pending_retrace" && <button type="button" className="ghost" onClick={onFeedback}>Approve or correct this run</button>}
+      </div>}
     </div>
   );
 }
@@ -170,43 +174,9 @@ function ResultNotes({ r, final }: { r: Result; final: Final | null }) {
           {r.method?.map((m, i) => <p key={`m${i}`} className="method">{m}</p>)}
         </details>
       )}
-      {final?.plan && !r.verification_notes && <details className="step plan" open><summary>Operation plan (AI endodontist, not validated)</summary><pre>{final.plan}</pre></details>}
+      {final?.plan && !r.verification_notes && <details className="step" open><summary>Summary by the agents (not validated)</summary><pre>{final.plan}</pre></details>}
       {final?.search_log && <details className="step"><summary>Search log</summary><pre>{final.search_log}</pre></details>}
       {final?.script && <details className="step"><summary>Code used</summary><pre className="python">{final.script}</pre></details>}
       <p className="disclaimer">Hidden canals are candidates from one 2-D view. Working length is a planning estimate: confirm with an apex locator / radiograph.</p>
-  </>;
-}
-
-/** report, export and the dentist's verdict on the run */
-function RunFooter({ caseId, r, final }: { caseId: string; r: Result; final: Final }) {
-  const [fb, setFb] = useState<"" | "correct">("");
-  const [corr, setCorr] = useState({ canal_count: "", vertucci_type: "", working_length_mm: "" });
-  const [comment, setComment] = useState("");
-  const [sent, setSent] = useState("");
-  async function send(verdict: "approve" | "correct") {
-    const c = Object.fromEntries(Object.entries(corr).filter(([, v]) => v !== "").map(([k, v]) => [k, k === "vertucci_type" ? v : +v]));
-    try { setSent((await sendFeedback(caseId, verdict, verdict === "correct" ? c : {}, comment, final.run_id)).message); } catch (e) { setSent(String((e as Error).message)); }
-  }
-  return <>
-      <a className="export" href={`/api/cases/${final.run_id ?? caseId}/report.pdf`} download>Export report (PDF)</a>
-      <a className="export" href={`/api/cases/${final.run_id ?? caseId}/export.zip`} download>Export masks, traces and measurements (ZIP)</a>
-      {r.review_status !== "pending_retrace" && !caseId.includes("-") && <div className="feedback">
-        {sent ? <div className="sent">{sent}</div> : fb === "" ? (
-          <>
-            <button className="primary" onClick={() => send("approve")}>Approve</button>
-            <button className="ghost" onClick={() => setFb("correct")}>Correct…</button>
-          </>
-        ) : (
-          <div className="correct">
-            <input placeholder="canals" value={corr.canal_count} onChange={(e) => setCorr({ ...corr, canal_count: e.target.value })} />
-            <select value={corr.vertucci_type} onChange={(e) => setCorr({ ...corr, vertucci_type: e.target.value })}>
-              <option value="">Vertucci</option>{["I", "II", "III", "IV", "V", "VI", "VII", "VIII"].map((v) => <option key={v}>{v}</option>)}
-            </select>
-            <input placeholder="WL mm" value={corr.working_length_mm} onChange={(e) => setCorr({ ...corr, working_length_mm: e.target.value })} />
-            <textarea placeholder="What did the agent miss?" value={comment} onChange={(e) => setComment(e.target.value)} />
-            <button className="primary" onClick={() => send("correct")}>Teach the agent</button>
-          </div>
-        )}
-      </div>}
   </>;
 }

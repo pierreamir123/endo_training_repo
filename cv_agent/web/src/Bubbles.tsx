@@ -1,4 +1,4 @@
-/** Transparent bubbles over the X-ray for what the agent is doing right now. Calls the model sent in one reply run in
+/** What the agents are doing right now. Calls the model sent in one reply run in
  *  parallel: they pop up together under a "parallel" header, and each fades a moment after its answer arrives. */
 import { useEffect, useState } from "react";
 import { byAgent, type Frame } from "./frames";
@@ -20,16 +20,15 @@ export default function Bubbles({ frames, running }: { frames: Frame[]; running:
   if (!shown.length) return null;
   return (
     <div className="bubbles" aria-hidden="true">
-      {live.length > 1 && <div className="bubblehead">Working in parallel · {live.length}</div>}
+      {live.length > 1 && <div className="bubblehead">{live.length} steps running at once</div>}
       {shown.map((f) => {
         const idx = live.indexOf(f);
         return (
-          <div key={f.id} className={`bubble ${f.t1 == null ? "live" : f.status}`} style={{ animationDelay: `${(idx < 0 ? 0 : idx) * 90}ms, ${(idx < 0 ? 0 : idx) * 0.5}s` }}>
-            <span className="bicon">{f.icon}</span>
+          <div key={f.id} className={`bubble ${f.t1 == null ? "working" : f.status}`} style={{ animationDelay: `${(idx < 0 ? 0 : idx) * 90}ms, ${(idx < 0 ? 0 : idx) * 0.5}s` }}>
             <span className="btext">
               <b>{f.title}</b>
               <small>
-                {byAgent(f.call.agent)}{f.t1 == null ? `${live.length > 1 ? `parallel ${idx + 1}/${live.length} · ` : ""}working ${secs(now - f.t0)}` : f.status === "refused" ? `refused · ${f.note}` : "done"}
+                {byAgent(f.call.agent)}{f.t1 == null ? `working ${secs(now - f.t0)}` : f.status === "refused" ? `refused: ${f.note}` : "done"}
               </small>
             </span>
             {f.t1 == null && <span className="spin" />}

@@ -1,24 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Viewer, { PLASMA_CSS } from "./Viewer";
-import Bubbles from "./Bubbles";
-import CodeRuns from "./CodeRuns";
-
-const CODE = new Set(["execute", "write_file", "edit_file"]);  // code output is drawn only when the code says so (PLOT lines)
 import { itemBox, plotOf } from "./plot";
-import { answerOutline, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, getStatus, run, stopRun, paintMask, samMask, select, undoMask, upload, reconcileAnnotations, saveDoctor, type Pt, type Status, type Layer, type Meta, type Step } from "./api";
+import { answerOutline, type OutlineMark, listCases, reopen, replay as replayRun, type Entry, type Recorded, getStatus, run, stopRun, paintMask, samMask, select, undoMask, upload, reconcileAnnotations, saveDoctor, type Pt, type Status, type Layer, type Meta } from "./api";
 import { history, useRec } from "./store";
 import { closeDraft, forget, isDirty, keep, recall, saveRecord } from "./record";
 import { clearRun, patchRun, receiveRun, useRun, type Phase } from "./state/run";
 import { lines as buildLines, type Source } from "./lines";
 import ToothChart from "./ToothChart";
 import { ANNOTATION_TOOLS } from "./annotationTools";
-import { agentName, byAgent, bounds, findings as buildFindings, frames as buildFrames } from "./frames";
-import { StatusBar, StepList, Strip } from "./Activity";
+import { bounds, findings as buildFindings, frames as buildFrames } from "./frames";
+import { StatusBar, Strip } from "./Activity";
 import Icon from "./shell/Icon";
 import Menu from "./shell/Menu";
 import ToolRail from "./shell/ToolRail";
-import { DoctorPanel, type DoctorSection, type MaskTool } from "./workspace/DoctorPanel";
+import { DentistPanel, Feedback, type DoctorSection, type MaskTool } from "./panels/DentistPanel";
+import AgentPanel from "./panels/AgentPanel";
 import CanalsPanel from "./panels/CanalsPanel";
+import { CODE } from "./panels/Steps";
 import { METHOD_NAMES } from "./methodNames";
 
 const SOURCES: [Source, string][] = [["tracer", "Tracer"], ["agent", "Agent"], ["dentist", "Dentist"], ["refused", "Refused"]];
@@ -81,7 +79,7 @@ export default function App() {
   const [proj, setProj] = useState("straight");
   const [shown, setShown] = useState<number | null>(null); // attempt index on the viewer; null = latest
   const [tab, setTab] = useState<"agent" | "findings" | "doctor">("agent");
-  const [section, setSection] = useState<DoctorSection>("canals"); // part of the Dentist panel
+  const [section, setSection] = useState<DoctorSection>("diagnosis"); // part of the Dentist panel
   const [timeline, setTimeline] = useState(false);                  // the filmstrip is open
   const [zoom, setZoom] = useState(100);
   const { rec, setRec } = useRec();
@@ -114,18 +112,6 @@ export default function App() {
   const setShowCanals = (on: boolean) => setShow((s) => ({ ...s, tracer: on, agent: on }));
   const [focusAnnotationUID, setFocusAnnotationUID] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const cycles = useMemo(() => {
-    const items: { label: string; code?: string; outcome?: string }[] = [];
-    for (const step of steps) {
-      if (/^Mask cycle [0-9]+$/.test(step.title) || step.title === "Developing mask correction")
-        items.push({ label: step.body });
-      const current = items.at(-1);
-      if (!current) continue;
-      if (/^Mask cycle [0-9]+ code$/.test(step.title) || step.title === "Root correction code") current.code = step.body;
-      if (/^Mask cycle [0-9]+ result$/.test(step.title) || step.title === "Mask code results") current.outcome = step.body;
-    }
-    return items;
-  }, [steps]);
   const frames = useMemo(() => buildFrames(evs, phase === "running", (meta?.width ?? 1000) / 25), [evs, phase, meta?.width]);
   const cur = sel != null ? frames[sel] ?? null : frames.at(-1) ?? null; // the step on screen
   const replay = sel != null && phase !== "running" && cur ? cur.attempt : null; // replay shows the traces as they were then
@@ -553,23 +539,23 @@ export default function App() {
           )}
         {question && <section className="askmask" aria-label="Mask feedback">
             <div className="asktop"><strong role="status">Do you see a problem with the mask?</strong>
-              <span>Auto-resume in {seconds}s</span></div>
+              <span>Continues by itself in {seconds} s</span></div>
             <div className="asktime"><i style={{width: `${seconds/30*100}%`}} /></div>
             <div className="asktools">
-              <button aria-pressed={pinKind === "missing"} onClick={() => setPinKind("missing")}>+ Missing</button>
-              <button aria-pressed={pinKind === "excess"} onClick={() => setPinKind("excess")}>- Excess</button>
-              <button disabled={!pins.length || sending} onClick={() => setPins(p=>p.slice(0,-1))}>Undo</button>
-              {attLayers.some(l => l.name === "apex") && <button aria-pressed={overlay === "apex"}
+              <button className="ghost" aria-pressed={pinKind === "missing"} onClick={() => setPinKind("missing")}>Mark missing</button>
+              <button className="ghost" aria-pressed={pinKind === "excess"} onClick={() => setPinKind("excess")}>Mark excess</button>
+              <button className="ghost" disabled={!pins.length || sending} onClick={() => setPins(p=>p.slice(0,-1))}>Undo</button>
+              {attLayers.some(l => l.name === "apex") && <button className="ghost" aria-pressed={overlay === "apex"}
                 onClick={() => setOverlay(v=>v === "apex" ? "none" : "apex")}>
                 {overlay === "apex" ? "Original X-ray" : "Apex filter"}</button>}
-              <button aria-pressed={showSeg} onClick={() => setShowSeg(v=>!v)}>{showSeg ? "Hide mask" : "Show mask"}</button>
-              <button aria-pressed={showCanals} onClick={() => setShowCanals(!showCanals)}>{showCanals ? "Hide canals" : "Show canals"}</button>
+              <button className="ghost" aria-pressed={showSeg} onClick={() => setShowSeg(v=>!v)}>{showSeg ? "Hide mask" : "Show mask"}</button>
+              <button className="ghost" aria-pressed={showCanals} onClick={() => setShowCanals(!showCanals)}>{showCanals ? "Hide canals" : "Show canals"}</button>
             </div>
             <div className="askfoot">
               <span>{answerError || (pins.length === 12 ? "12 pins added. Undo to replace a pin." : "Choose a tool and click the X-ray. The agent draws the correction.")}</span>
-              <button disabled={sending || !seconds} onClick={() => respond("skip")}>{pins.length ? "Discard & skip" : "Skip"}</button>
+              <button className="ghost" disabled={sending || !seconds} onClick={() => respond("skip")}>{pins.length ? "Discard and skip" : "Skip"}</button>
               <button className="primary" disabled={sending || !seconds} onClick={() => respond(pins.length ? "marked" : "clear")}>
-                {sending ? "Resuming..." : pins.length ? `Send ${pins.length} & resume` : "Looks good"}</button>
+                {sending ? "Resuming" : pins.length ? `Send ${pins.length} and resume` : "Looks good"}</button>
             </div>
           </section>}
         </section>
@@ -583,162 +569,37 @@ export default function App() {
           </div>
           <div className="panelbody" id="panel" role="tabpanel">
           {tab === "findings" && meta ? (
-            <CanalsPanel lines={lines} traces={rec.traces} r={result} meta={meta} items={found} sel={fid} pick={pickFinding} setHot={setHot} final={final} switches={sourceSwitches} onDraw={canDraw ? toggleDraw : null} />
+            <CanalsPanel lines={lines} traces={rec.traces} r={result} meta={meta} items={found} sel={fid} pick={pickFinding} setHot={setHot} final={final} switches={sourceSwitches} onDraw={canDraw ? toggleDraw : null} onFeedback={locked ? null : () => { setTab("doctor"); setSection("diagnosis"); }} />
           ) : tab === "doctor" && meta ? (
-            <DoctorPanel key={meta.id} rec={rec} setRec={setRec} section={section} setSection={setSection} onFocusAnnotation={uid => { setFocusAnnotationUID(uid); setView("xray"); }} draft={draft} setDraft={setDraft} drawing={drawing} setDrawing={setDrawing} mask={mask} adjust={adjust} setAdjust={setAdjust} tool={annotationTool} setTool={(name) => { setAnnotationTool(name); if (name) { setView("xray"); setAdjust(false); } }} calibrated={!!meta.mm_per_px} />
+            <DentistPanel key={meta.id} feedback={final && result && result.review_status !== "pending_retrace" && !archived ? <Feedback key={final.run_id} caseId={meta.id} runId={final.run_id} r={final.result ?? result} /> : null}
+              rec={rec} setRec={setRec} section={section} setSection={setSection} onFocusAnnotation={uid => { setFocusAnnotationUID(uid); setView("xray"); }} draft={draft} setDraft={setDraft} drawing={drawing} setDrawing={setDrawing} mask={mask} adjust={adjust} setAdjust={setAdjust} tool={annotationTool} setTool={(name) => { setAnnotationTool(name); if (name) { setView("xray"); setAdjust(false); } }} calibrated={!!meta.mm_per_px} />
           ) : (
-            <div className="feed">
-              {meta && <div className="setup">
+            <AgentPanel meta={meta} frames={frames} sel={sel} hl={plotHl} pick={pickStep} show={showPlot} setHot={setHot}
+              setup={meta && <div className="setup">
                 <button className="primary" disabled={!canRun} onClick={() => start("agent")}>{phase === "running" && <span className="spin" />}Analyse</button>
                 <button className="ghost" disabled={!canRun} onClick={() => start("quick")} title="Trace again from the selected mask with all local filters. No AI model is used.">{result ? "Redraw traces" : "Quick trace"}</button>
                 <label className="check" title="Pause once on the X-ray for up to 30 seconds"><input type="checkbox" checked={askOutline} disabled={locked} onChange={(e) => setAskOutline(e.target.checked)} />Ask me about the mask during the analysis</label>
-              </div>}
-          {meta && !archived && !meta.public && (
-                <label className="consent">
+                {!archived && !meta.public && <label className="check">
                   <input type="checkbox" checked={consent} disabled={phase === "running"} onChange={(e) => setConsent(e.target.checked)} />
-                  <span>Send a crop of this tooth to Google Gemini for a second opinion on this case. Google's free tier may keep and review it and is not cleared for clinical use. Off = Gemini sees nothing.</span>
-                </label>
-              )}
-          {cycles.length > 0 && <section className="maskcheck">
-                <strong>Mask correction ? {cycles.length} {cycles.length === 1 ? "cycle" : "cycles"}</strong>
-                {cycles.map((cycle, i) => <details key={i}>
-                  <summary>{i+1}. {cycle.outcome ?? (phase === "running" ? cycle.label : "No result recorded")}</summary>
-                  <div>{cycle.label}</div>
-                  {cycle.code && <pre style={{whiteSpace:"pre-wrap", overflowWrap:"anywhere", maxHeight:220, overflow:"auto"}}>{cycle.code}</pre>}
-                </details>)}
-                {final?.result?.verification_notes && <button className="link" onClick={() => {
-                  setShown(null); setSel(null); setTab("findings");
-                }}>View provisional findings</button>}
-              </section>}
-              {!audit && final?.result && !final.result.ai_mask && (
-                <div className="maskcheck">Original segmentation displayed. No AI mask change recorded for this run.</div>
-              )}
-              {audit && (
-                <section className="maskcheck" data-state={audit.status} aria-label="Segmentation review">
-                  <strong aria-live="polite">Segmentation / {({ checking: "checking root outlines", corrected: "corrected and retraced",
-                    unchanged: "checked, unchanged", unresolved: audit.partial ? "partially corrected" : "uncertain margins" })[audit.status]}</strong>
-                  {audit.message && <div>{audit.message}</div>}
-                  {audit.draft_url && <div>
-                    <a href={audit.draft_url} target="_blank" rel="noreferrer">View proposed mask changes</a>
-                    <div>Draft only. Green shows additions and red shows removals. Traces use the original mask.</div>
-                  </div>}
-                  {latestMask && <div className="maskcompare">
-                    {([["mask.png", "Before"], ["mask_ai.png", "After"], ["diff", "Changes"]] as const).map(([key, label]) =>
-                      <button key={key} aria-pressed={showSeg && source === key} onClick={() => compareMask(key)}>{label}</button>)}
-                    <span>+{latestMask.added} px</span><span>-{latestMask.removed} px</span>
-                  </div>}
-                  {audit.roots.map(r => <details key={r.root}>
-                    <summary>Root {r.root} / {r.action}{r.change && (audit.status === "corrected" || audit.partial) ? " / " + r.change : ""}</summary>
-                    {r.gap != null && <div>Film-only tip estimate / {r.gap} px outside the original mask</div>}
-                    {r.evidence && r.evidence !== r.reason && <div>{r.evidence}</div>}
-                    <div>{r.reason}</div>
-                    {r.automatic_url && <a href={r.automatic_url} target="_blank" rel="noreferrer">
-                      <img style={{width: "100%"}} src={r.automatic_url} alt={`Root ${r.root} automatic alternative`} />
-                      Additional automatic proposal in green
-                    </a>}
-                    {r.refined_url && <a href={r.refined_url} target="_blank" rel="noreferrer">
-                      <img style={{width: "100%"}} src={r.refined_url} alt={`Root ${r.root} code proposal`} />
-                      Agent code proposed {r.refined_pixels} green pixels for review.
-                    </a>}
-                    {r.flood && <div>Flood fill / {r.flood}</div>}
-                    {r.flood_url && <a href={r.flood_url} target="_blank" rel="noreferrer">
-                      <img style={{width: "100%"}} src={r.flood_url} alt={`Root ${r.root} flood fill proposal`} />
-                      Green shows the proposal. Cyan shows the original outline.
-                    </a>}
-                    {r.outline_url && <button className="link" onClick={() => {
-                      setView("xray"); setSegFile("auto"); setShowSeg(false); setStackSel(null);
-                      setOverlay(`Root ${r.root} outline`); setCam({ box: r.box, key: Date.now() });
-                    }}>Show outline filter on X-ray</button>}
-                    {r.map_url && <div>
-                      <a href={r.map_url} target="_blank" rel="noreferrer">
-                        <img style={{width: "100%"}} src={r.map_url} alt={`Root ${r.root} deformation and filter maps`} />
-                        Open deformation and filter maps
-                      </a>
-                      {r.outline_url && <div>Bright arcs show edges near the original outline. Gaps are inconclusive.</div>}
-                      <div>Cyan shows the original outline. Yellow arrows suggest shifts toward nearby edges.</div>
-                    </div>}
-                    <button className="link" onClick={() => { setView("xray"); setCam({ box: r.box, key: Date.now() }); }}>Zoom to tip</button>
-                  </details>)}
-
-                </section>
-              )}
-              {phase === "error" && <div className="err">{msg}</div>}
-              {meta && <section className="agent-overview" aria-label="Agent progress">
-                <div className="agent-overview-head"><strong>Review progress</strong><span className={`agent-state ${phase === "running" ? "active" : ""}`}>{phase === "running" ? "Running" : phase === "error" ? "Needs attention" : final?.result?.review_status === "reviewed" ? "Reviewed" : final?.result?.review_status === "flagged" ? "Flagged" : final ? "Incomplete" : "Ready"}</span></div>
-                <p role="status" aria-live="polite">{phase === "running" ? (todos.find(t => t.status === "in_progress")?.content || "Preparing the review") : msg || "Select a tooth and start an analysis."}</p>
-                {steps.some(s => s.title === "Orchestrator budget") && <p className="agent-budget">Maximum 10 minutes · 36 review turns · 24 agent code runs</p>}
-              </section>}
-              {todos.length > 0 && (
-                <div className="plan">
-                  {todos.map((t, i) => <div key={i} className={`todo ${t.status}`}><span />{t.content}</div>)}
-                </div>
-              )}
-              {attempts.length > 0 && (
-                <div className="attempts">
-                  {attempts.map((a, i) => (
-                    <button key={i} className={(shown ?? attempts.length - 1) === i ? "on" : ""} onClick={() => { setSel(null); setShown(i); setSegFile("auto"); setStackSel(null); }}
-                      title={`${a.canal_count} canals, ${a.hidden_search?.accepted ?? 0} hidden`}>
-                      #{i + 1} · {a.canal_count}c{a.hidden_search?.accepted ? ` +${a.hidden_search.accepted}h` : ""}
-                    </button>
-                  ))}
-                  {shown != null && <button className="link" onClick={() => setShown(null)}>latest</button>}
-                </div>
-              )}
-              {stacks.length > 0 && (
-                <div className="stackbar" title="the agent's stacked filters, drawn over the X-ray (cyan lines = its candidates S1, S2 ...)">
-                  <span>Enhanced views on the X-ray:</span>
-                  {stacks.map((st, i) => (
-                    <button key={i} className={stackSel === i ? "primary" : "ghost"} onClick={() => setStackSel(stackSel === i ? null : i)}
-                      title={st.layer?.caption ?? st.text}>View {i + 1}</button>
-                  ))}
-                  {stackSel != null && <button className="link" onClick={() => setStackSel(null)}>hide</button>}
-                </div>
-              )}
-              {steps.filter((s) => s.title === "warning" || s.title === "Incomplete review").map((s, i) => <div key={`w${i}`} className="warn">{s.body}</div>)}
-              {meta && <CodeRuns frames={frames} meta={meta} cur={cur} hl={plotHl} show={showPlot} />}
-              {meta && <StepList frames={frames} cur={cur} meta={meta} pick={pickStep} setHot={setHot} />}
-              {steps.length > 0 && <details className="logs"><summary>Code and logs</summary>
-              {aiEdits.length > 0 && (
-                <div className="editlist" title="every edit the AI tried; click to see the result after it">
-                  {aiEdits.map((e) => (
-                    <button key={e.n} className={`${e.status === "ok" ? "" : "bad"} ${shown === e.attempt ? "on" : ""}`}
-                      onClick={() => { setSel(null); setShown(e.attempt < attempts.length ? e.attempt : null); setSegFile("auto"); }}>
-                      {e.n}. {byAgent(e.agent)}{e.tool} {e.canal_id ?? ""} — {e.status === "ok" ? "done" : e.text.replace(/^Rejected: /, "refused: ").slice(0, 90)}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {steps.map((s, i) => <StepCard key={i} s={s} />)}
-              </details>}
-              <Bubbles frames={frames} running={phase === "running"} />
-              {!steps.length && phase !== "error" && phase !== "running" && <div className="empty">{meta ? "Press Analyse. Each thing the agents do appears here as it happens." : "Open an X-ray to start."}</div>}
-            </div>
+                  <span>Send a crop of this tooth to Google Gemini for a second opinion on this case. Google's free tier may keep and review it and is not cleared for clinical use. Off: Gemini sees nothing.</span>
+                </label>}
+              </div>}
+              mask={{ audit, latest: latestMask, showSeg, source, compare: compareMask, showTip: (r, outline) => {
+                setView("xray"); setCam({ box: r.box, key: Date.now() });
+                if (outline) { setSegFile("auto"); setShowSeg(false); setStackSel(null); setOverlay(`Root ${r.root} outline`); }
+              } }}
+              shown={shownAttempt - 1} showVersion={(i) => { setSel(null); setShown(i); setSegFile("auto"); setStackSel(null); }}
+              stackSel={stackSel} setStackSel={setStackSel} openCanals={() => { setShown(null); setSel(null); setTab("findings"); }} />
           )}
           </div>
         </aside>
       </main>
 
       <footer className="timeline">
-        {timeline && meta && !question && <Strip frames={frames} cur={cur} meta={meta} attempts={attempts} running={phase === "running"} sel={sel} setSel={setSel} pick={pickStep} setHot={setHot} steps={steps} />}
+        {timeline && meta && !question && <Strip frames={frames} cur={cur} meta={meta} attempts={attempts} running={phase === "running"} sel={sel} setSel={setSel} pick={pickStep} setHot={setHot} />}
         <StatusBar frames={frames} todos={todos} running={phase === "running"} t0={t0} t1={t1} follow={follow} setFollow={setFollow} bounded={steps.some(s => s.title === "Orchestrator budget")}
           hint={status} open={timeline} setOpen={setTimeline} stop={stop} stopping={stopping} />
       </footer>
     </div>
   );
 }
-
-function StepCard({ s }: { s: Step }) {
-  const icon = { say: "◆", write: "✎", edit: "±", run: "▶", output: "↳", read: "◌", tool: "◌" }[s.kind];
-  if (s.kind === "say") return <div className="say">{s.agent && <b>{agentName(s.agent)}: </b>}{s.body}</div>;
-  const sheet = s.lang.startsWith("stack:") ? s.lang.slice(6) : "";
-  const open = s.kind === "run" || s.kind === "edit" || !!sheet;
-  if (s.kind === "read") return <div className="step read line"><span className="ic">{icon}</span>{byAgent(s.agent)}{s.title}</div>;
-  return (
-    <details className={`step ${s.kind}`} open={open}>
-      <summary><span className="ic">{icon}</span>{byAgent(s.agent)}{s.title || s.kind}{s.kind === "write" && <em>{s.body.split("\n").length} lines</em>}</summary>
-      {sheet && <img className="stacksheet" src={sheet} alt="tooth, stacked filters, candidate lines" />}
-      <pre className={sheet ? "" : s.lang}>{s.lang === "diff" ? s.body.split("\n").map((l, i) => <span key={i} className={l[0] === "+" ? "add" : l[0] === "-" ? "del" : ""}>{l + "\n"}</span>) : s.body}</pre>
-    </details>
-  );
-}
-
