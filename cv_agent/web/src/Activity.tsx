@@ -1,4 +1,5 @@
 /** Layout B: the status line at the bottom, and above it, when opened, the agent's steps as a filmstrip with a card for the step on screen. */
+import Markdown, { isMarkdown } from "./Markdown";
 import { useEffect, useRef, useState } from "react";
 import { byAgent, type Frame } from "./frames";
 import Icon from "./shell/Icon";
@@ -101,7 +102,7 @@ export function Strip({ frames, cur, meta, attempts, running, sel, setSel, pick,
           </button>
           <details>
             <summary>Details</summary>
-            <pre>{cur.res ? cur.res.text : "Waiting for the answer."}</pre>
+            {cur.res && isMarkdown(cur.call.tool, cur.call.path) ? <Markdown text={cur.res.text} /> : <pre>{cur.res ? cur.res.text : "Waiting for the answer."}</pre>}
           </details>
         </div>
       )}

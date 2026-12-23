@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { MaskReview, Meta, Result, Step } from "../api";
+import Markdown from "../Markdown";
 import Bubbles from "../Bubbles";
 import { agentName, byAgent, type Frame } from "../frames";
 import { useRun } from "../state/run";
@@ -134,7 +135,7 @@ export default function AgentPanel({ meta, setup, frames, sel, hl, pick, show, s
 }
 
 function StepCard({ s }: { s: Step }) {
-  if (s.kind === "say") return <div className="say">{s.agent && <b>{agentName(s.agent)}: </b>}{s.body}</div>;
+  if (s.kind === "say") return <div className="say">{s.agent && <b>{agentName(s.agent)}</b>}<Markdown text={s.body} /></div>;
   const sheet = s.lang.startsWith("stack:") ? s.lang.slice(6) : "";
   const open = s.kind === "run" || s.kind === "edit" || !!sheet;
   if (s.kind === "read") return <div className="step read line">{byAgent(s.agent)}{s.title}</div>;
@@ -142,7 +143,7 @@ function StepCard({ s }: { s: Step }) {
     <details className={`step ${s.kind}`} open={open}>
       <summary>{byAgent(s.agent)}{s.title || s.kind}{s.kind === "write" && <em>{s.body.split("\n").length} lines</em>}</summary>
       {sheet && <img className="stacksheet" src={sheet} alt="tooth, stacked filters, candidate lines" />}
-      <pre className={sheet ? "" : s.lang}>{s.lang === "diff" ? s.body.split("\n").map((l, i) => <span key={i} className={l[0] === "+" ? "add" : l[0] === "-" ? "del" : ""}>{l + "\n"}</span>) : s.body}</pre>
+      {s.title === "Sub-agent report" || s.title === "Verification checklist" ? <Markdown text={s.body} /> : <pre className={sheet ? "" : s.lang}>{s.lang === "diff" ? s.body.split("\n").map((l, i) => <span key={i} className={l[0] === "+" ? "add" : l[0] === "-" ? "del" : ""}>{l + "\n"}</span>) : s.body}</pre>}
     </details>
   );
 }

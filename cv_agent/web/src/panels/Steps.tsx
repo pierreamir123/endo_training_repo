@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Meta } from "../api";
 import { groups, matches, type Frame } from "../frames";
+import Markdown, { isMarkdown } from "../Markdown";
 import { plotOf } from "../plot";
 import { clock, statusLabel } from "../Activity";
 
@@ -27,7 +28,7 @@ function StepBody({ f, i, meta, sel, hl, show, pick, q }: Shared & { f: Frame; i
       </div>
       {asked && <><h4>{code ? (f.call.tool === "write_file" ? `Script ${f.call.path ?? ""}` : "Code") : `Request: ${f.call.tool}`}<button className="link" onClick={() => copy(asked)}>Copy</button></h4><pre>{asked}</pre></>}
       <h4>Answer{hits.length > 0 && `, ${hits.length} matching line${hits.length > 1 ? "s" : ""}`}{text && <button className="link" onClick={() => copy(text)}>Copy</button>}</h4>
-      <pre>{f.res ? (hits.length ? hits.join("\n") : text) : f.status === "stopped" ? "The run ended before an answer came." : "Waiting for the answer."}</pre>
+      {f.res && !hits.length && isMarkdown(f.call.tool, f.call.path) ? <Markdown text={text} /> : <pre>{f.res ? (hits.length ? hits.join("\n") : text) : f.status === "stopped" ? "The run ended before an answer came." : "Waiting for the answer."}</pre>}
     </div>
   );
 }

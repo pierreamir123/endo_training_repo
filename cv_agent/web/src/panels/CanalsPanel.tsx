@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flagged, type Canal, type Doctor, type Meta, type Result } from "../api";
+import Markdown from "../Markdown";
 import { METHOD_NAMES } from "../methodNames";
 import { PAIRED, type Finding } from "../frames";
 import { distanceText, lengthText, rows, type Line, type Row } from "../lines";
@@ -100,7 +101,7 @@ export default function CanalsPanel({ lines, traces, r, meta, items, sel, pick, 
     <div className="findings canals" ref={box}>
       {lines.length > 0 && switches}
       {!r && <p className="empty">{traces.length ? "No analysis yet. These are your own traces." : "No canals yet. Run the analysis in the Agent tab, or draw a canal yourself."}</p>}
-      {r?.verification_notes && <details className="step" open><summary>Provisional canal review</summary><pre>{r.verification_notes}</pre></details>}
+      {r?.verification_notes && <details className="step" open><summary>Provisional canal review</summary><Markdown text={r.verification_notes} /></details>}
       {r && !r.verification_notes && r.review_status !== "reviewed" && <p className="notice">{r.review_status === "pending_retrace"
         ? "The mask changed without a successful retrace. These paths belong to the previous mask."
         : r.review_status === "flagged" ? `The agents did not accept ${flagged(r)}. Check them on the X-ray.`
@@ -174,8 +175,8 @@ function ResultNotes({ r, final }: { r: Result; final: Final | null }) {
           {r.method?.map((m, i) => <p key={`m${i}`} className="method">{m}</p>)}
         </details>
       )}
-      {final?.plan && !r.verification_notes && <details className="step" open><summary>Summary by the agents (not validated)</summary><pre>{final.plan}</pre></details>}
-      {final?.search_log && <details className="step"><summary>Search log</summary><pre>{final.search_log}</pre></details>}
+      {final?.plan && !r.verification_notes && <details className="step" open><summary>Summary by the agents (not validated)</summary><Markdown text={final.plan} /></details>}
+      {final?.search_log && <details className="step"><summary>Search log</summary><Markdown text={final.search_log} /></details>}
       {final?.script && <details className="step"><summary>Code used</summary><pre className="python">{final.script}</pre></details>}
       <p className="disclaimer">Hidden canals are candidates from one 2-D view. Working length is a planning estimate: confirm with an apex locator / radiograph.</p>
   </>;
