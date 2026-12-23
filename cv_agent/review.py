@@ -8,6 +8,7 @@ import copy
 import functools
 import re
 import importlib.util
+import measure
 import io
 import json
 import os
@@ -77,6 +78,7 @@ class Reviewer:
         if prior is not None:
             self.cost = self.cost * (1.3 - prior)
         self.result = qc
+        self.crown_px = measure.crown_px(qc, self.mmpp)  # crown-to-orifice, from the canals as traced
         self.changes, self.decision = [], None
         self.staging = False
         self.pending_mask = self.trace_edited = False
